@@ -49,10 +49,10 @@ class _BoardsState extends State<BoardsPage> {
         loadError = null;
       });
     }
-    boards = await auth.boardCache();
-    inboxTasks = await auth.inbox();
+    boards = await localCache.boardCache();
+    inboxTasks = await localCache.inbox();
     try {
-      final remoteInbox = await auth.unassignedTasks();
+      final remoteInbox = await taskApi.unassignedTasks();
       if (remoteInbox.isNotEmpty) {
         inboxTasks = remoteInbox
             .map(
@@ -65,12 +65,12 @@ class _BoardsState extends State<BoardsPage> {
               ),
             )
             .toList();
-        await auth.saveInbox(inboxTasks);
+        await localCache.saveInbox(inboxTasks);
       }
     } catch (_) {}
     try {
-      boards = await auth.projects();
-      await auth.saveBoardCache(boards);
+      boards = await projectApi.projects();
+      await localCache.saveBoardCache(boards);
     } catch (error) {
       loadError = error.toString().replaceFirst('Exception: ', '');
     }
@@ -78,9 +78,9 @@ class _BoardsState extends State<BoardsPage> {
       final projectId = id(board);
       List<CardItem> cards;
       try {
-        cards = await auth.syncedProjectCards(projectId);
+        cards = await taskApi.syncedProjectCards(projectId);
       } catch (_) {
-        cards = await auth.cardCache(projectId);
+        cards = await localCache.cardCache(projectId);
       }
       tasks[projectId] = cards;
       // GET /projects sudah menyertakan `users`. Hindari satu request anggota
@@ -89,7 +89,7 @@ class _BoardsState extends State<BoardsPage> {
         board['_serverMembers'] = board['users'];
       }
     }
-    await auth.saveBoardCache(boards);
+    await localCache.saveBoardCache(boards);
     if (mounted) setState(() => loading = false);
   }
 
@@ -120,7 +120,7 @@ class _BoardsState extends State<BoardsPage> {
       : const Color(0xff315d9c);
 
   Future<void> _saveProjectTasks(String projectId) =>
-      auth.saveCardCache(projectId, tasks[projectId] ?? []);
+      localCache.saveCardCache(projectId, tasks[projectId] ?? []);
 
   Future<void> _newProject() async {
     final input = TextEditingController();
@@ -169,7 +169,7 @@ class _BoardsState extends State<BoardsPage> {
     if (created != true) return;
     Map<String, dynamic> project;
     try {
-      project = await auth.createProject(input.text.trim());
+      project = await projectApi.createProject(input.text.trim());
     } catch (_) {
       project = {
         'id': 'local_${DateTime.now().microsecondsSinceEpoch}',
@@ -181,7 +181,7 @@ class _BoardsState extends State<BoardsPage> {
       boards.add(project);
       tasks[id(project)] = [];
     });
-    await auth.saveBoardCache(boards);
+    await localCache.saveBoardCache(boards);
     _message('Project "${name(project)}" berhasil ditambahkan.');
   }
 
@@ -296,7 +296,7 @@ class _BoardsState extends State<BoardsPage> {
     var taskId = 'local_${DateTime.now().microsecondsSinceEpoch}';
     if (project != null) {
       try {
-        taskId = await auth.createTask(
+        taskId = await taskApi.createTask(
           title.text.trim(),
           project!,
           status: status,
@@ -317,7 +317,7 @@ class _BoardsState extends State<BoardsPage> {
     );
     if (project == null) {
       setState(() => inboxTasks.add(task));
-      await auth.saveInbox(inboxTasks);
+      await localCache.saveInbox(inboxTasks);
     } else {
       setState(() => tasks.putIfAbsent(project!, () => []).add(task));
       await _saveProjectTasks(project!);
@@ -414,7 +414,7 @@ class _BoardsState extends State<BoardsPage> {
     });
     if (!task.id.startsWith('local_')) {
       try {
-        await auth.updateTask(task, projectId);
+        await taskApi.updateTask(task, projectId);
       } catch (_) {}
     }
     await _saveProjectTasks(projectId);
@@ -456,7 +456,7 @@ class _BoardsState extends State<BoardsPage> {
     final newName = input.text.trim();
     try {
       if (!projectId.startsWith('local_')) {
-        await auth.updateProject(projectId, newName);
+        await projectApi.updateProject(projectId, newName);
       }
       setState(() {
         if (board.containsKey('nama_project')) {
@@ -465,7 +465,7 @@ class _BoardsState extends State<BoardsPage> {
           board['name'] = newName;
         }
       });
-      await auth.saveBoardCache(boards);
+      await localCache.saveBoardCache(boards);
       _message('Project "$newName" berhasil diperbarui.');
     } catch (_) {
       _message('Project gagal diperbarui.');
@@ -508,9 +508,9 @@ class _BoardsState extends State<BoardsPage> {
     });
     try {
       if (!task.id.startsWith('local_') && targetProjectId != null) {
-        await auth.updateTask(task, targetProjectId);
+        await taskApi.updateTask(task, targetProjectId);
       }
-      await auth.saveInbox(inboxTasks);
+      await localCache.saveInbox(inboxTasks);
       if (sourceProjectId != null) await _saveProjectTasks(sourceProjectId);
       if (targetProjectId != null && targetProjectId != sourceProjectId) {
         await _saveProjectTasks(targetProjectId);
@@ -539,7 +539,7 @@ class _BoardsState extends State<BoardsPage> {
     setState(() => tasks[projectId]?.remove(task));
     if (!task.id.startsWith('local_')) {
       try {
-        await auth.deleteTask(task.id);
+        await taskApi.deleteTask(task.id);
       } catch (_) {}
     }
     await _saveProjectTasks(projectId);
@@ -568,13 +568,15 @@ class _BoardsState extends State<BoardsPage> {
     if (!await _confirmDelete('project', name(board))) return;
     final projectId = id(board);
     try {
-      if (!projectId.startsWith('local_')) await auth.deleteProject(projectId);
+      if (!projectId.startsWith('local_')) {
+        await projectApi.deleteProject(projectId);
+      }
       setState(() {
         boards.remove(board);
         tasks.remove(projectId);
         openProjects.remove(projectId);
       });
-      await auth.saveBoardCache(boards);
+      await localCache.saveBoardCache(boards);
       _message('Project "${name(board)}" dihapus.');
     } catch (_) {
       _message('Project gagal dihapus.');
@@ -597,7 +599,7 @@ class _BoardsState extends State<BoardsPage> {
       ),
     );
     if (ok != true) return;
-    await auth.logout();
+    await authApi.logout();
     currentUser.value = null;
     if (mounted) {
       Navigator.pushAndRemoveUntil(
@@ -840,10 +842,10 @@ class _BoardsState extends State<BoardsPage> {
         MaterialPageRoute(
           builder: (_) => TaskDetailPage(
             card: task,
-            onChanged: () => auth.saveInbox(inboxTasks),
+            onChanged: () => localCache.saveInbox(inboxTasks),
             onDelete: () async {
               setState(() => inboxTasks.remove(task));
-              await auth.saveInbox(inboxTasks);
+              await localCache.saveInbox(inboxTasks);
               _message('Tugas "${task.title}" dihapus.');
             },
           ),
@@ -987,14 +989,14 @@ class _BoardsState extends State<BoardsPage> {
       task.description = description.text.trim();
       task.dueDate = deadline?.toIso8601String() ?? '';
     });
-    await auth.saveInbox(inboxTasks);
+    await localCache.saveInbox(inboxTasks);
     _message('Tugas "${task.title}" berhasil diperbarui.');
   }
 
   Future<void> _deleteInboxTask(CardItem task) async {
     if (!await _confirmDelete('tugas', task.title)) return;
     setState(() => inboxTasks.remove(task));
-    await auth.saveInbox(inboxTasks);
+    await localCache.saveInbox(inboxTasks);
     _message('Tugas "${task.title}" dihapus.');
   }
 

@@ -15,7 +15,7 @@ class _AuthGateState extends State<AuthGate> {
 
   Future<void> _restore() async {
     final p = await SharedPreferences.getInstance();
-    if (await auth.token() != null && p.getString('profile_email') != null) {
+    if (await session.token() != null && p.getString('profile_email') != null) {
       // Pulihkan sesi lokal lebih dulu agar hot restart tidak mengembalikan
       // pengguna ke halaman login hanya karena API sedang lambat/tidak tersedia.
       currentUser.value = UserProfile(
@@ -24,7 +24,7 @@ class _AuthGateState extends State<AuthGate> {
         email: p.getString('profile_email')!,
       );
       try {
-        final profile = await auth.currentProfile();
+        final profile = await authApi.currentProfile();
         if (profile != null) {
           final name = profile.name.trim().isEmpty
               ? (p.getString('profile_name') ?? profile.email)
@@ -41,7 +41,7 @@ class _AuthGateState extends State<AuthGate> {
             email: email,
           );
         } else {
-          await auth.logout();
+          await authApi.logout();
           currentUser.value = null;
         }
       } catch (_) {

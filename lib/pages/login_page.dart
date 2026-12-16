@@ -15,7 +15,7 @@ class _LoginState extends State<LoginPage> {
     }
     setState(() => busy = true);
     try {
-      currentUser.value = await auth.login(email.text.trim(), password.text);
+      currentUser.value = await authApi.login(email.text.trim(), password.text);
       if (mounted) {
         Navigator.pushReplacement(
           context,

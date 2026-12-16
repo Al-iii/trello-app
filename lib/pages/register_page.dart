@@ -21,7 +21,7 @@ class _RegisterState extends State<RegisterPage> {
       );
     }
     try {
-      await auth.register(name.text.trim(), email.text.trim(), pass.text);
+      await authApi.register(name.text.trim(), email.text.trim(), pass.text);
       if (mounted) {
         _msg('Akun berhasil dibuat. Silakan masuk.');
         Navigator.pop(context);

@@ -46,13 +46,13 @@ class _ProjectBoardState extends State<BoardPage> {
   }
 
   Future<void> _load() async {
-    cards = await auth.cardCache(projectId);
+    cards = await localCache.cardCache(projectId);
     try {
-      cards = await auth.syncedProjectCards(projectId);
+      cards = await taskApi.syncedProjectCards(projectId);
     } catch (_) {
       // Cache tetap digunakan ketika API tidak dapat dijangkau.
     }
-    collaborators = (await auth.membersCache(projectId))
+    collaborators = (await localCache.membersCache(projectId))
         .map(
           (label) =>
               _ProjectMember(id: '', name: label, email: '', isOwner: false),
@@ -61,17 +61,17 @@ class _ProjectBoardState extends State<BoardPage> {
 
     // Daftar ringkas project tidak selalu menyertakan identitas pemilik.
     try {
-      final details = await auth.projectDetails(projectId);
+      final details = await projectApi.projectDetails(projectId);
       if (details.isNotEmpty) widget.project.addAll(details);
     } catch (_) {
       // Data daftar ringkas tetap dipakai bila detail tidak tersedia.
     }
 
     // Ambil alias/nama asli pemilik dari endpoint berbasis ID. Respons baru
-    // dipakai setelah AuthService memastikan ID profil sama dengan iduser.
+    // dipakai setelah ProjectApi memastikan ID profil sama dengan iduser.
     if (_projectOwnerId.isNotEmpty && !_currentUserOwnsProject()) {
       try {
-        final owner = await auth.resolveUserById(_projectOwnerId);
+        final owner = await projectApi.resolveUserById(_projectOwnerId);
         if (owner.isNotEmpty) {
           widget.project['owner'] = {...owner, 'is_owner': true};
         }
@@ -90,9 +90,9 @@ class _ProjectBoardState extends State<BoardPage> {
     // Endpoint ini dipakai versi web dan memastikan anggota yang baru
     // ditambahkan ikut muncul saat halaman project dibuka.
     try {
-      final remoteUsers = await auth.projectUsers(projectId);
+      final remoteUsers = await projectApi.projectUsers(projectId);
       if (remoteUsers.isNotEmpty) {
-        await auth.rememberUsers(remoteUsers);
+        await projectApi.rememberUsers(remoteUsers);
         _replaceMembers(_withProjectOwner(remoteUsers));
       }
     } catch (_) {
@@ -326,7 +326,7 @@ class _ProjectBoardState extends State<BoardPage> {
     }
   }
 
-  Future<void> _cacheMemberLabels() => auth.saveMembers(
+  Future<void> _cacheMemberLabels() => localCache.saveMembers(
     projectId,
     collaborators.map((member) => member.label).toList(),
   );
@@ -498,7 +498,7 @@ class _ProjectBoardState extends State<BoardPage> {
                 onSubmit: () async {
                   if (!form.currentState!.validate()) return;
                   try {
-                    final result = await auth.checkProjectEmail(
+                    final result = await projectApi.checkProjectEmail(
                       projectId,
                       email.text.trim(),
                     );
@@ -509,7 +509,7 @@ class _ProjectBoardState extends State<BoardPage> {
                       );
                       return;
                     }
-                    final invited = await auth.inviteProject(
+                    final invited = await projectApi.inviteProject(
                       projectId,
                       email.text.trim(),
                     );
@@ -559,13 +559,15 @@ class _ProjectBoardState extends State<BoardPage> {
     );
   }
 
-  Future<void> _save() => auth.saveCardCache(projectId, cards);
+  Future<void> _save() => localCache.saveCardCache(projectId, cards);
   Future<void> _move(CardItem card, String status) async {
     final previous = card.status;
     if (previous == status) return;
     setState(() => card.status = status);
     try {
-      if (!card.id.startsWith('local_')) await auth.updateTask(card, projectId);
+      if (!card.id.startsWith('local_')) {
+        await taskApi.updateTask(card, projectId);
+      }
       await _save();
     } catch (_) {
       setState(() => card.status = previous);
@@ -665,7 +667,7 @@ class _ProjectBoardState extends State<BoardPage> {
     );
     if (ok == true) {
       try {
-        final taskId = await auth.createTask(
+        final taskId = await taskApi.createTask(
           title.text.trim(),
           projectId,
           status: status,

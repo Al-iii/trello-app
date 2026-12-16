@@ -15,7 +15,11 @@ import 'core/http_client.dart';
 import 'models/card_item.dart';
 import 'models/user_profile.dart';
 
-part 'services/auth_service.dart';
+part 'services/api_session.dart';
+part 'services/auth_api.dart';
+part 'services/local_cache.dart';
+part 'services/project_api.dart';
+part 'services/task_api.dart';
 part 'widgets/task_widgets.dart';
 part 'pages/auth_gate.dart';
 part 'pages/login_page.dart';
