@@ -27,8 +27,13 @@ flutter test
 | `procode_app.dart` | Tema aplikasi dan penggabungan file (`part`) |
 | `core/` | Alamat API, warna, HTTP client |
 | `models/` | `CardItem` (task) dan `UserProfile` |
-| `services/auth_service.dart` | Semua request ke API dan cache lokal |
-| `pages/` | Login, daftar, daftar project, papan, detail task, profil |
+| `services/api_session.dart` | `ApiSession`: token login dan header request |
+| `services/auth_api.dart` | `AuthApi`: login, daftar, logout, profil aktif |
+| `services/project_api.dart` | `ProjectApi`: project, anggota, profil pengguna |
+| `services/task_api.dart` | `TaskApi`: task dan sinkronisasi card |
+| `services/local_cache.dart` | `LocalCache`: cache SharedPreferences per akun |
+| `pages/` | Login, daftar, papan, detail task, profil |
+| `pages/boards_page.dart` + `pages/boards/` | Halaman daftar project, dipecah menjadi state, aksi, bagian tampilan, dan widget kecil |
 | `widgets/` | Widget yang dipakai bersama |
 
 ## Penyimpanan sesi
