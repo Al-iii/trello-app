@@ -1,11 +1,14 @@
+param(
+    [string]$XpsPath = 'E:\kuliah\Project\manual_render_check.xps',
+    [string]$OutDir = 'E:\kuliah\Project\manual_render_xps'
+)
+
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName ReachFramework
 Add-Type -AssemblyName PresentationCore
 Add-Type -AssemblyName PresentationFramework
 Add-Type -AssemblyName WindowsBase
 
-$xpsPath = 'E:\kuliah\Project\manual_render_check.xps'
-$outDir = 'E:\kuliah\Project\manual_render_xps'
 New-Item -ItemType Directory -Force -Path $outDir | Out-Null
 
 $xps = New-Object System.Windows.Xps.Packaging.XpsDocument($xpsPath, [System.IO.FileAccess]::Read)

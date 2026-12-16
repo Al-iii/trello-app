@@ -2,12 +2,11 @@ library;
 
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_linkify/flutter_linkify.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
-import 'package:kanban_board/kanban_board.dart';
-import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -16,14 +15,21 @@ import 'core/http_client.dart';
 import 'models/card_item.dart';
 import 'models/user_profile.dart';
 
-part 'services/auth_service.dart';
+part 'services/api_session.dart';
+part 'services/auth_api.dart';
+part 'services/local_cache.dart';
+part 'services/project_api.dart';
+part 'services/task_api.dart';
 part 'widgets/task_widgets.dart';
 part 'pages/auth_gate.dart';
 part 'pages/login_page.dart';
 part 'pages/register_page.dart';
 part 'pages/boards_page.dart';
+part 'pages/boards/boards_state_base.dart';
+part 'pages/boards/boards_actions.dart';
+part 'pages/boards/boards_sections.dart';
+part 'pages/boards/boards_widgets.dart';
 part 'pages/profile_page.dart';
-part 'pages/legacy_board_page.dart';
 part 'pages/board_page.dart';
 part 'pages/task_detail_page.dart';
 

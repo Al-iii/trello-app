@@ -43,3 +43,20 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# Profil browser & hasil render dari tools pembuatan manual (bisa dibuat ulang)
+.manual_browser_profile*/
+.manual_pdf_revision_profile/
+.pdf_render_profile*/
+manual_render/
+manual_render_word/
+manual_render_xps/
+manual_contact_sheets/
+manual_revision_contact_sheets*/
+manual_revision_pages*/
+manual_render_check.*
+manual_revision_print.pdf
+
+# File sementara Microsoft Office
+~$*
+_word_save_test.docx

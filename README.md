@@ -1,17 +1,52 @@
-# procode_trello
+# PROCODE Trello
 
-A new Flutter project.
+Aplikasi Flutter untuk mengelola project dan task ala Trello: daftar project,
+papan status (To Do / In Progress / Done), detail task, inbox task tanpa
+project, dan undangan anggota. Data diambil dari API `https://trelloapp.id/api`
+dan disimpan sementara di perangkat agar tetap bisa dibuka saat offline.
 
-## Getting Started
+## Menjalankan
 
-This project is a starting point for a Flutter application.
+```powershell
+flutter pub get
+flutter run
+```
 
-A few resources to get you started if this is your first Flutter project:
+## Pemeriksaan
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+```powershell
+flutter analyze
+flutter test
+```
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+Setiap push ke `main` dan setiap pull request dicek otomatis oleh GitHub
+Actions (`.github/workflows/flutter.yml`): format, analyze, dan test.
+
+## Struktur `lib/`
+
+| Folder / file | Isi |
+|---|---|
+| `main.dart` | Titik masuk aplikasi |
+| `procode_app.dart` | Tema aplikasi dan penggabungan file (`part`) |
+| `core/` | Alamat API, warna, HTTP client |
+| `models/` | `CardItem` (task) dan `UserProfile` |
+| `services/api_session.dart` | `ApiSession`: token login dan header request |
+| `services/auth_api.dart` | `AuthApi`: login, daftar, logout, profil aktif |
+| `services/project_api.dart` | `ProjectApi`: project, anggota, profil pengguna |
+| `services/task_api.dart` | `TaskApi`: task dan sinkronisasi card |
+| `services/local_cache.dart` | `LocalCache`: cache SharedPreferences per akun |
+| `pages/` | Login, daftar, papan, detail task, profil |
+| `pages/boards_page.dart` + `pages/boards/` | Halaman daftar project, dipecah menjadi state, aksi, bagian tampilan, dan widget kecil |
+| `widgets/` | Widget yang dipakai bersama |
+
+## Penyimpanan sesi
+
+- Android/iOS: token login disimpan di `flutter_secure_storage`.
+- Web: token juga disimpan di `SharedPreferences` (localStorage), karena secure
+  storage di browser tidak selalu persisten.
+
+## Manual book
+
+Skrip di `tools/` membuat manual book (.docx/.pdf) beserta tangkapan layarnya.
+Hasil render dan profil browser yang dipakai skrip tersebut tidak dilacak git
+(lihat `.gitignore`).

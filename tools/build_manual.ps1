@@ -3,7 +3,7 @@ Add-Type -AssemblyName System.Drawing
 
 $root = 'E:\kuliah\Project'
 $assets = Join-Path $root 'manual_assets'
-$output = Join-Path $root 'ManualBookMobile.docx'
+$output = Join-Path $root 'ManualBookMobileRevisionFresh.docx'
 $pdfOutput = Join-Path $root 'manual_render_check.pdf'
 
 $wdStyleNormal = -1
@@ -129,8 +129,17 @@ function Add-PageBreak($doc) {
     $r.InsertBreak($wdPageBreak)
 }
 
-$word = New-Object -ComObject Word.Application
-$word.Visible = $false
+$ownsWord = $false
+try {
+    $word = [System.Runtime.InteropServices.Marshal]::GetActiveObject('Word.Application')
+}
+catch {
+    $word = New-Object -ComObject Word.Application
+    $word.Visible = $false
+    $ownsWord = $true
+}
+$oldDisplayAlerts = $word.DisplayAlerts
+$oldPagination = $word.Options.Pagination
 $word.DisplayAlerts = 0
 $word.Options.Pagination = $true
 $doc = $null
@@ -230,7 +239,7 @@ try {
     $title = Add-Paragraph $doc 'USER MANUAL' 28 $true $false $wdAlignCenter 8
     $subtitle = Add-Paragraph $doc 'APLIKASI PROCODE TRELLO' 20 $true $false $wdAlignCenter 18
     $tagline = Add-Paragraph $doc 'Panduan lengkap penggunaan aplikasi dari registrasi hingga logout' 13 $false $false $wdAlignCenter 60
-    $meta = Add-Paragraph $doc "Versi Aplikasi 1.0.0`r15 Oktober 2026" 11 $false $false $wdAlignCenter 6
+    $meta = Add-Paragraph $doc "Versi Aplikasi 1.0.0`rRevisi 22 Oktober 2026" 11 $false $false $wdAlignCenter 6
     Add-PageBreak $doc
 
     # TOC
@@ -265,84 +274,87 @@ try {
     Add-Figure $doc '06_login_filled.png' 'Gambar 3. Form login yang telah diisi.'
     Add-Heading $doc 'Penanganan Login Gagal' 2 | Out-Null
     Add-Bullets $doc @('Pastikan email dan password tidak kosong.', 'Periksa kembali ejaan email dan penggunaan huruf besar/kecil pada password.', 'Pastikan koneksi internet tersedia.', 'Hubungi pengelola aplikasi apabila akun tetap tidak dapat digunakan.')
+    Add-Heading $doc 'Pemulihan Sesi' 2 | Out-Null
+    Add-Paragraph $doc 'Setelah login berhasil, aplikasi menyimpan sesi dan identitas pengguna pada perangkat. Ketika aplikasi dibuka kembali, dashboard dapat dipulihkan tanpa login ulang selama token masih tersedia. Jika server sedang lambat atau koneksi terputus sesaat, aplikasi mempertahankan sesi lokal dan mencoba menyegarkan profil kembali; pengguna hanya dikembalikan ke halaman login apabila sesi tidak lagi sah atau telah logout.' | Out-Null
 
     Add-Heading $doc 'Mengenal Dashboard' 1 | Out-Null
     Add-Paragraph $doc 'Dashboard menampilkan Task List, Project List, pencarian proyek, filter, identitas pengguna, dan tombol tambah di kanan bawah.' | Out-Null
-    Add-Figure $doc '07_dashboard_empty.png' 'Gambar 4. Dashboard awal setelah login.'
+    Add-Figure $doc 'revision_dashboard.png' 'Gambar 4. Dashboard aplikasi versi terbaru setelah login.'
     Add-Heading $doc 'Menu Tambah' 2 | Out-Null
     Add-Steps $doc @('Pilih tombol tambah (+) di kanan bawah.', 'Pilih Tugas untuk membuat tugas.', 'Pilih Project untuk membuat proyek.')
     Add-Figure $doc '08_add_menu.png' 'Gambar 5. Pilihan penambahan tugas atau proyek.'
     Add-Heading $doc 'Pencarian dan Filter Proyek' 2 | Out-Null
-    Add-Paragraph $doc 'Gunakan kolom Cari project untuk menyaring proyek berdasarkan nama. Ikon filter di sisi kanan digunakan untuk memilih kelompok status yang ingin ditampilkan.' | Out-Null
+    Add-Steps $doc @('Gunakan kolom Cari project untuk menyaring proyek berdasarkan nama.', 'Pilih ikon filter di sisi kanan kolom pencarian.', 'Pilih Semua Semester untuk menampilkan seluruh proyek atau pilih tahun akademik dan semester yang diperlukan.', 'Pastikan Project List diperbarui sesuai pilihan. Opsi yang sedang aktif diberi latar biru muda.')
+    Add-Figure $doc 'revision_filter_semester.png' 'Gambar 6. Daftar filter semester pada dashboard versi terbaru.'
 
     Add-Heading $doc 'Membuat Tugas Tanpa Proyek' 1 | Out-Null
     Add-Steps $doc @('Buka menu tambah dan pilih Tugas.', 'Isi Nama Tugas.', 'Isi Deskripsi apabila diperlukan.', 'Pilih Tenggat tanggal dan waktu untuk menentukan batas pekerjaan.', 'Biarkan Project pada Tanpa project (Task List).', 'Pilih Tambah.')
-    Add-Figure $doc '09_create_task_dialog.png' 'Gambar 6. Form pembuatan tugas baru.'
+    Add-Figure $doc '09_create_task_dialog.png' 'Gambar 7. Form pembuatan tugas baru.'
     Add-Heading $doc 'Menentukan Tenggat' 2 | Out-Null
-    Add-Paragraph $doc 'Pemilihan tenggat dilakukan dalam dua tahap, yaitu memilih tanggal kemudian waktu.' | Out-Null
-    Add-Figure $doc '10_date_picker.png' 'Gambar 7. Pemilihan tanggal tenggat.' 12.5
-    Add-Figure $doc '11_time_picker.png' 'Gambar 8. Pemilihan waktu tenggat.' 12.5
+    Add-Paragraph $doc 'Pemilihan tenggat dilakukan dalam dua tahap, yaitu memilih tanggal kemudian waktu. Dialog waktu selalu menggunakan orientasi portrait pada tampilan mobile agar tombol Batal dan OK tetap terlihat.' | Out-Null
+    Add-Figure $doc '10_date_picker.png' 'Gambar 8. Pemilihan tanggal tenggat.' 12.5
+    Add-Figure $doc '11_time_picker.png' 'Gambar 9. Pemilihan waktu tenggat dalam orientasi portrait.' 12.5
     Add-Heading $doc 'Melihat Task List' 2 | Out-Null
     Add-Paragraph $doc 'Tugas tanpa proyek muncul pada bagian Task List. Pilih nama tugas untuk membuka detail atau gunakan menu Aksi tugas untuk mengedit dan menghapus.' | Out-Null
-    Add-Figure $doc '13_task_list.png' 'Gambar 9. Tugas berhasil ditambahkan ke Task List.'
+    Add-Figure $doc '13_task_list.png' 'Gambar 10. Tugas berhasil ditambahkan ke Task List.'
 
     Add-Heading $doc 'Membuat dan Mengelola Proyek' 1 | Out-Null
     Write-Host 'PROGRESS project-section'
     Add-Heading $doc 'Membuat Proyek' 2 | Out-Null
     Add-Steps $doc @('Buka menu tambah dan pilih Project.', 'Masukkan Nama Project.', 'Pilih Buat Project.', 'Pastikan proyek baru muncul pada Project List.')
-    Add-Figure $doc '15_project_filled.png' 'Gambar 10. Form pembuatan proyek.' 12.5
-    Add-Figure $doc '16_dashboard_project.png' 'Gambar 11. Proyek berhasil ditambahkan pada dashboard.'
+    Add-Figure $doc '15_project_filled.png' 'Gambar 11. Form pembuatan proyek.' 12.5
+    Add-Figure $doc '16_dashboard_project.png' 'Gambar 12. Proyek berhasil ditambahkan pada dashboard.'
     Add-Heading $doc 'Aksi Proyek' 2 | Out-Null
     Add-Bullets $doc @('Buka halaman project: menampilkan papan Kanban.', 'Edit: mengubah nama proyek.', 'Bagikan: membagikan informasi proyek melalui fasilitas berbagi perangkat.', 'Hapus: menghapus proyek setelah konfirmasi.')
 
     Add-Heading $doc 'Menambahkan Kolaborator' 1 | Out-Null
-    Add-Steps $doc @('Buka halaman proyek.', 'Pilih ikon anggota di kanan atas.', 'Masukkan email pengguna yang sudah terdaftar.', 'Pilih Undang.', 'Pastikan nama atau email anggota ditampilkan dan muncul pesan berhasil.')
-    Add-Figure $doc '18_members_dialog.png' 'Gambar 12. Dialog undangan kolaborator.'
-    Add-Figure $doc '20_invite_result.png' 'Gambar 13. Kolaborator berhasil ditambahkan.'
-    Add-Note $doc 'Kolaborator harus memiliki akun terdaftar. Email yang tidak ditemukan tidak dapat diundang.'
+    Add-Steps $doc @('Buka halaman proyek.', 'Pilih ikon anggota di kanan atas.', 'Periksa daftar anggota. Pembuat proyek ditandai dengan label Pemilik.', 'Masukkan email pengguna yang sudah terdaftar.', 'Pilih Undang.', 'Pastikan nama atau email anggota baru ditampilkan dan muncul pesan berhasil.')
+    Add-Figure $doc '18_members_dialog.png' 'Gambar 13. Dialog undangan kolaborator.'
+    Add-Figure $doc 'revision_members.png' 'Gambar 14. Daftar anggota terbaru dengan penanda Pemilik.'
+    Add-Note $doc 'Kolaborator harus memiliki akun terdaftar. Email yang tidak ditemukan tidak dapat diundang. Identitas pemilik ditentukan dari ID akun agar tidak tertukar dengan kolaborator yang memiliki nama serupa.'
 
     Add-Heading $doc 'Membuat Tugas dalam Proyek' 1 | Out-Null
     Add-Steps $doc @('Buka halaman proyek.', 'Pilih tombol tambah (+).', 'Isi Judul tugas dan Deskripsi.', 'Tentukan tenggat apabila diperlukan.', 'Pilih Tambah. Tugas baru ditempatkan pada kolom To Do.')
-    Add-Figure $doc '22_project_task_filled.png' 'Gambar 14. Pengisian tugas di dalam proyek.'
-    Add-Figure $doc '23_board_todo.png' 'Gambar 15. Tugas baru pada status To Do.'
+    Add-Figure $doc '22_project_task_filled.png' 'Gambar 15. Pengisian tugas di dalam proyek.'
+    Add-Figure $doc '23_board_todo.png' 'Gambar 16. Tugas baru pada status To Do.'
 
     Add-Heading $doc 'Menggunakan Papan Kanban' 1 | Out-Null
     Write-Host 'PROGRESS kanban-section'
     Add-Paragraph $doc 'Papan Kanban terdiri dari tiga status: To Do untuk pekerjaan yang belum dimulai, In Progress untuk pekerjaan yang sedang dikerjakan, dan Done untuk pekerjaan yang telah selesai.' | Out-Null
     Add-Heading $doc 'Memindahkan Status Tugas' 2 | Out-Null
     Add-Steps $doc @('Tekan dan tahan kartu tugas.', 'Seret kartu menuju kolom status tujuan.', 'Lepaskan kartu pada area kolom.', 'Pastikan jumlah tugas dan posisi kartu telah berubah.')
-    Add-Figure $doc '29_board_in_progress.png' 'Gambar 16. Tugas dipindahkan ke In Progress.'
-    Add-Figure $doc '30_board_done.png' 'Gambar 17. Tugas dipindahkan ke Done.'
+    Add-Figure $doc '29_board_in_progress.png' 'Gambar 17. Tugas dipindahkan ke In Progress.'
+    Add-Figure $doc '30_board_done.png' 'Gambar 18. Tugas dipindahkan ke Done.'
     Add-Note $doc 'Jika pemindahan gagal disimpan ke server, aplikasi mengembalikan tugas ke status sebelumnya dan menampilkan pesan kesalahan.'
 
     Add-Heading $doc 'Detail dan Pengeditan Tugas' 1 | Out-Null
     Add-Heading $doc 'Membuka Detail Tugas' 2 | Out-Null
     Add-Steps $doc @('Pilih kartu tugas pada papan Kanban.', 'Periksa judul, deskripsi, tenggat, serta komentar.', 'Gunakan ikon Edit tugas untuk mengubah informasi.', 'Gunakan ikon Hapus tugas untuk menghapus setelah konfirmasi.')
-    Add-Figure $doc '24_task_detail.png' 'Gambar 18. Halaman detail tugas.'
+    Add-Figure $doc '24_task_detail.png' 'Gambar 19. Halaman detail tugas.'
     Add-Heading $doc 'Mengedit Tugas' 2 | Out-Null
     Add-Paragraph $doc 'Pada dialog Edit tugas, pengguna dapat mengubah judul, deskripsi, dan tenggat. Pilih Simpan untuk menerapkan perubahan atau Batal untuk kembali tanpa menyimpan.' | Out-Null
-    Add-Figure $doc '28_edit_task_dialog.png' 'Gambar 19. Dialog pengeditan tugas.' 12.5
+    Add-Figure $doc '28_edit_task_dialog.png' 'Gambar 20. Dialog pengeditan tugas.' 12.5
     Add-Heading $doc 'Menghapus Tugas' 2 | Out-Null
     Add-Steps $doc @('Buka detail tugas atau menu Aksi tugas.', 'Pilih Hapus.', 'Baca nama tugas pada dialog konfirmasi.', 'Pilih Hapus untuk melanjutkan atau Batal untuk mempertahankan tugas.')
 
     Add-Heading $doc 'Menggunakan Komentar' 1 | Out-Null
     Add-Heading $doc 'Menambahkan Komentar' 2 | Out-Null
     Add-Steps $doc @('Buka detail tugas.', 'Ketik pesan pada kolom Tulis komentar.', 'Pilih tombol kirim.', 'Komentar tampil bersama nama pengguna. Tautan yang valid dapat dibuka dari komentar.')
-    Add-Figure $doc '25_comment.png' 'Gambar 20. Komentar dengan tautan pada detail tugas.'
+    Add-Figure $doc '25_comment.png' 'Gambar 21. Komentar dengan tautan pada detail tugas.'
     Add-Heading $doc 'Membalas Komentar' 2 | Out-Null
     Add-Steps $doc @('Pilih Balas pada komentar yang dituju.', 'Pastikan indikator Membalas menampilkan nama pengguna.', 'Ketik balasan dan pilih tombol kirim.', 'Balasan ditampilkan sebagai bagian dari percakapan.')
-    Add-Figure $doc '26_reply_mode.png' 'Gambar 21. Mode membalas komentar.'
-    Add-Figure $doc '27_reply_added.png' 'Gambar 22. Balasan berhasil ditambahkan.'
+    Add-Figure $doc '26_reply_mode.png' 'Gambar 22. Mode membalas komentar.'
+    Add-Figure $doc '27_reply_added.png' 'Gambar 23. Balasan berhasil ditambahkan.'
 
     Add-Heading $doc 'Melihat Profil Pengguna' 1 | Out-Null
     Add-Steps $doc @('Buka menu akun di kanan atas dashboard.', 'Pilih Profil.', 'Periksa inisial, nama, email, dan status akun.', 'Pilih tombol kembali untuk kembali ke dashboard.')
-    Add-Figure $doc '31_account_menu.png' 'Gambar 23. Menu akun.'
-    Add-Figure $doc '32_profile.png' 'Gambar 24. Informasi profil pengguna.'
+    Add-Figure $doc '31_account_menu.png' 'Gambar 24. Menu akun.'
+    Add-Figure $doc '32_profile.png' 'Gambar 25. Informasi profil pengguna.'
 
     Add-Heading $doc 'Logout dari Aplikasi' 1 | Out-Null
     Add-Steps $doc @('Buka menu akun di kanan atas.', 'Pilih Log out.', 'Pada dialog konfirmasi, pilih Log out.', 'Pastikan aplikasi kembali ke halaman Masuk.')
-    Add-Figure $doc '33_logout_confirm.png' 'Gambar 25. Konfirmasi logout.' 12.5
-    Add-Figure $doc '34_logout_complete.png' 'Gambar 26. Halaman login setelah logout.'
+    Add-Figure $doc '33_logout_confirm.png' 'Gambar 26. Konfirmasi logout.' 12.5
+    Add-Figure $doc '34_logout_complete.png' 'Gambar 27. Halaman login setelah logout.'
 
     Add-Heading $doc 'Penanganan Masalah' 1 | Out-Null
     Add-Heading $doc 'Registrasi atau Login Gagal' 2 | Out-Null
@@ -363,7 +375,7 @@ try {
     $iconRows = @(
         @('Tombol +','Dashboard/Papan','Membuka pilihan pembuatan data.'),
         @('Kaca pembesar','Dashboard','Mencari proyek berdasarkan nama.'),
-        @('Filter','Dashboard','Memilih status yang ditampilkan.'),
+        @('Filter','Dashboard','Memilih semester proyek yang ditampilkan.'),
         @('Menu tiga titik','Tugas/Proyek','Membuka aksi edit, hapus, atau bagikan.'),
         @('Ikon anggota','Papan proyek','Melihat dan mengundang kolaborator.'),
         @('Ikon pensil','Detail tugas','Membuka pengeditan tugas.'),
@@ -391,7 +403,7 @@ try {
 
     Add-PageBreak $doc
     Add-Heading $doc 'Lampiran Hasil Pengujian' 1 | Out-Null
-    Add-Paragraph $doc 'Pengujian dilakukan pada 15 Oktober 2026 menggunakan build web lokal aplikasi dengan layout mobile portrait yang terhubung ke API aplikasi. Data uji dibuat khusus untuk penyusunan manual.' | Out-Null
+    Add-Paragraph $doc 'Pengujian ulang dilakukan pada 22 Oktober 2026 terhadap aplikasi versi 1.0.0 (commit v9) menggunakan build web lokal dengan layout mobile portrait 390 x 844 piksel yang terhubung ke API aplikasi. Data uji dibuat khusus untuk penyusunan manual.' | Out-Null
     Add-Heading $doc 'Matriks Fitur' 2 | Out-Null
     $testTable = $doc.Tables.Add($doc.Range($doc.Content.End - 1, $doc.Content.End - 1), 1, 3)
     $testTable.Borders.Enable = 1
@@ -399,7 +411,7 @@ try {
     $testTable.Cell(1,1).Range.Text = 'No.'
     $testTable.Cell(1,2).Range.Text = 'Fitur yang Diuji'
     $testTable.Cell(1,3).Range.Text = 'Hasil'
-    $tests = @('Registrasi akun','Login akun hasil registrasi','Pemulihan sesi','Pembuatan tugas tanpa proyek','Pemilihan tanggal dan waktu tenggat','Pembuatan proyek','Pencarian dan filter proyek','Undangan kolaborator terdaftar','Pembuatan tugas dalam proyek','Detail dan edit tugas','Komentar dan tautan','Balasan komentar','Perpindahan To Do ke In Progress','Perpindahan In Progress ke Done','Profil pengguna','Konfirmasi logout','Logout dan kembali ke login')
+    $tests = @('Registrasi akun','Login akun hasil registrasi','Pemulihan sesi lokal saat koneksi terganggu','Pembuatan tugas tanpa proyek','Pemilihan tanggal dan waktu tenggat portrait','Pembuatan proyek','Pencarian dan filter semester proyek','Identifikasi pemilik dan daftar anggota proyek','Undangan kolaborator terdaftar','Pembuatan tugas dalam proyek','Detail dan edit tugas','Komentar dan tautan','Balasan komentar','Perpindahan To Do ke In Progress','Perpindahan In Progress ke Done','Profil pengguna','Konfirmasi logout','Logout dan kembali ke login')
     for ($i=0; $i -lt $tests.Count; $i++) {
         $cells = $testTable.Rows.Add().Cells
         $cells.Item(1).Range.Text = [string]($i + 1)
@@ -433,7 +445,9 @@ try {
 }
 finally {
     if ($doc) { $doc.Close($false) }
-    $word.Quit()
+    $word.DisplayAlerts = $oldDisplayAlerts
+    $word.Options.Pagination = $oldPagination
+    if ($ownsWord) { $word.Quit() }
     [System.Runtime.InteropServices.Marshal]::ReleaseComObject($word) | Out-Null
     [GC]::Collect()
     [GC]::WaitForPendingFinalizers()

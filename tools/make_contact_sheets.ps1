@@ -1,8 +1,11 @@
+param(
+    [string]$Source = 'E:\kuliah\Project\manual_render_xps',
+    [string]$Output = 'E:\kuliah\Project\manual_contact_sheets'
+)
+
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
 
-$source = 'E:\kuliah\Project\manual_render_xps'
-$output = 'E:\kuliah\Project\manual_contact_sheets'
 New-Item -ItemType Directory -Force -Path $output | Out-Null
 $files = Get-ChildItem -LiteralPath $source -Filter 'page-*.png' | Sort-Object Name
 $thumbW = 720
