@@ -55,24 +55,4 @@ void main() {
       expect(isServerComment('Budi\u001fkomentar lama'), isFalse);
     });
   });
-
-  group('ProjectApi.memberIds', () {
-    test('pemilik lebih dulu, lalu kolaborator', () {
-      expect(
-        projectApi.memberIds({
-          'iduser': 81,
-          'collaborators': [
-            {'id': 71, 'user_id': 79},
-            {'id': 83, 'user_id': 80},
-          ],
-        }),
-        ['81', '79', '80'],
-      );
-    });
-
-    test('project tanpa kolaborator', () {
-      expect(projectApi.memberIds({'iduser': 5}), ['5']);
-      expect(projectApi.memberIds({}), isEmpty);
-    });
-  });
 }

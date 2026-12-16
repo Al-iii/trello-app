@@ -154,145 +154,6 @@ mixin _BoardsSections on _BoardsStateBase, _BoardsActions {
     ],
   );
 
-  /// Anggota project (pemilik dulu) yang namanya sudah diketahui.
-  List<Map<String, dynamic>> _membersOf(Map<String, dynamic> board) {
-    final raw = board['_members'];
-    if (raw is! List) return [];
-    final members = raw
-        .whereType<Map>()
-        .map((item) => Map<String, dynamic>.from(item))
-        .where((item) => _memberLabel(item).isNotEmpty)
-        .toList();
-    members.sort((a, b) {
-      final ownerA = a['is_owner'] == true, ownerB = b['is_owner'] == true;
-      return ownerA == ownerB ? 0 : (ownerA ? -1 : 1);
-    });
-    return members;
-  }
-
-  String _memberLabel(Map<String, dynamic> member) =>
-      '${member['name'] ?? ''}'.trim().isNotEmpty
-      ? '${member['name']}'.trim()
-      : '${member['email'] ?? ''}'.trim();
-
-  Widget _memberBubble(Map<String, dynamic> member, {double radius = 11}) {
-    final isOwner = member['is_owner'] == true;
-    final label = _memberLabel(member);
-    return Tooltip(
-      message: isOwner ? '$label (Pemilik)' : label,
-      child: CircleAvatar(
-        radius: radius,
-        backgroundColor: isOwner ? const Color(0xffffb020) : Colors.white,
-        child: CircleAvatar(
-          radius: radius - 1.5,
-          backgroundColor: const Color(0xffc997ed),
-          child: Text(
-            initialsFor(label),
-            style: TextStyle(
-              fontSize: radius * .7,
-              color: Colors.white,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  /// Deretan avatar anggota + jumlahnya; ketuk untuk melihat daftar lengkap.
-  Widget _memberSummary(
-    Map<String, dynamic> board,
-    List<Map<String, dynamic>> members,
-  ) {
-    final visible = members.take(4).toList();
-    final extra = members.length - visible.length;
-    return InkWell(
-      borderRadius: BorderRadius.circular(12),
-      onTap: () => _showMembers(board, members),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          SizedBox(
-            width: 22 + (visible.length - 1) * 15.0,
-            height: 22,
-            child: Stack(
-              clipBehavior: Clip.none,
-              children: [
-                for (var index = 0; index < visible.length; index++)
-                  Positioned(
-                    left: index * 15.0,
-                    child: _memberBubble(visible[index]),
-                  ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 6),
-          Text(
-            extra > 0
-                ? '+$extra · ${members.length} anggota'
-                : '${members.length} anggota',
-            style: const TextStyle(fontSize: 12, color: Color(0xff64748b)),
-          ),
-        ],
-      ),
-    );
-  }
-
-  void _showMembers(
-    Map<String, dynamic> board,
-    List<Map<String, dynamic>> members,
-  ) => showModalBottomSheet<void>(
-    context: context,
-    showDragHandle: true,
-    backgroundColor: Colors.white,
-    builder: (sheetContext) => SafeArea(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-            child: Text(
-              'Anggota ${name(board)}',
-              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
-            ),
-          ),
-          Flexible(
-            child: ListView(
-              shrinkWrap: true,
-              children: [
-                for (final member in members)
-                  ListTile(
-                    leading: _memberBubble(member, radius: 18),
-                    title: Text(_memberLabel(member)),
-                    subtitle: Text(
-                      member['is_owner'] == true
-                          ? 'Pemilik project'
-                          : '${member['email'] ?? 'Kolaborator'}',
-                    ),
-                  ),
-              ],
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-            child: OutlinedButton.icon(
-              onPressed: () {
-                Navigator.pop(sheetContext);
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => BoardPage(project: board)),
-                ).then((_) => requestSync());
-              },
-              icon: const Icon(Icons.group_outlined),
-              label: const Text('Kelola di halaman project'),
-            ),
-          ),
-        ],
-      ),
-    ),
-  );
-
   Widget _projectCard(Map<String, dynamic> board) {
     final projectId = id(board), open = openProjects.contains(projectId);
     final rawCreated =
@@ -305,7 +166,26 @@ mixin _BoardsSections on _BoardsStateBase, _BoardsActions {
         : parsedCreated == null
         ? '$rawCreated'
         : '${parsedCreated.day.toString().padLeft(2, '0')}/${parsedCreated.month.toString().padLeft(2, '0')}/${parsedCreated.year}';
-    final members = _membersOf(board);
+    final people = <String>[];
+    void addPerson(dynamic value) {
+      if (value is String && value.trim().isNotEmpty) people.add(value.trim());
+      if (value is Map) {
+        final label = '${value['name'] ?? value['email'] ?? ''}'.trim();
+        if (label.isNotEmpty) people.add(label);
+      }
+      if (value is List) {
+        for (final item in value) {
+          addPerson(item);
+        }
+      }
+    }
+
+    addPerson(board['owner']);
+    addPerson(board['creator']);
+    addPerson(board['members']);
+    addPerson(board['collaborators']);
+    addPerson(board['_serverMembers']);
+    addPerson(board['users']);
     return DragTarget<CardItem>(
       onWillAcceptWithDetails: (_) => false,
       onAcceptWithDetails: (details) => _moveTask(details.data, projectId, '1'),
@@ -353,10 +233,28 @@ mixin _BoardsSections on _BoardsStateBase, _BoardsActions {
                               color: Color(0xff64748b),
                             ),
                           ),
-                          if (members.isNotEmpty) ...[
-                            const SizedBox(height: 6),
-                            _memberSummary(board, members),
-                          ],
+                          const SizedBox(height: 5),
+                          if (people.isNotEmpty)
+                            Wrap(
+                              spacing: 3,
+                              children: people
+                                  .toSet()
+                                  .take(4)
+                                  .map(
+                                    (person) => CircleAvatar(
+                                      radius: 9,
+                                      backgroundColor: const Color(0xffc997ed),
+                                      child: Text(
+                                        initialsFor(person),
+                                        style: const TextStyle(
+                                          fontSize: 8,
+                                          color: Colors.white,
+                                        ),
+                                      ),
+                                    ),
+                                  )
+                                  .toList(),
+                            ),
                         ],
                       ),
                     ),

@@ -236,51 +236,6 @@ class ProjectApi {
     }
   }
 
-  /// Profil pengguna yang sudah pernah dimuat, per ID pengguna.
-  Future<Map<String, Map<String, dynamic>>> knownUsers() async {
-    final p = await SharedPreferences.getInstance();
-    final stored = p.getString('known_user_profiles');
-    if (stored == null) return {};
-    final directory = Map<String, dynamic>.from(jsonDecode(stored));
-    return {
-      for (final entry in directory.entries)
-        if (entry.value is Map)
-          entry.key: Map<String, dynamic>.from(entry.value),
-    };
-  }
-
-  /// ID pemilik dan kolaborator sebuah project dari data `/projects`.
-  List<String> memberIds(Map<String, dynamic> project) => [
-    '${project['iduser'] ?? ''}',
-    if (project['collaborators'] is List)
-      for (final item in project['collaborators'] as List)
-        if (item is Map) '${item['user_id'] ?? ''}',
-  ].where((id) => id.isNotEmpty && id != 'null').toList();
-
-  /// Daftar anggota (pemilik dulu) beserta nama, untuk setiap project.
-  /// Profil yang belum dikenal diambil sekali dari `/project/{id}/users`,
-  /// sehingga sinkronisasi berikutnya tidak menambah request.
-  Future<void> attachMembers(List<Map<String, dynamic>> projects) async {
-    var known = await knownUsers();
-    for (final project in projects) {
-      final ids = memberIds(project);
-      if (ids.any((id) => !known.containsKey(id))) {
-        final projectId = '${project['idproject'] ?? project['id'] ?? ''}';
-        try {
-          await rememberUsers(await projectUsers(projectId));
-          known = await knownUsers();
-        } catch (_) {
-          // Anggota yang belum dikenal dilewati sampai sinkronisasi berikutnya.
-        }
-      }
-      final ownerId = ids.isEmpty ? '' : ids.first;
-      project['_members'] = [
-        for (final id in ids.toSet())
-          if (known[id] != null) {...known[id]!, 'is_owner': id == ownerId},
-      ];
-    }
-  }
-
   Future<Map<String, dynamic>> checkProjectEmail(
     String projectId,
     String email,
