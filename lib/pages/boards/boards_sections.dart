@@ -20,6 +20,8 @@ mixin _BoardsSections on _BoardsStateBase, _BoardsActions {
 
   Widget _inboxTaskCard(CardItem task) => LongPressDraggable<CardItem>(
     data: task,
+    onDragStarted: beginInteraction,
+    onDragEnd: (_) => endInteraction(),
     feedback: Material(
       color: Colors.transparent,
       child: SizedBox(width: 280, child: _taskVisual(task, elevated: true)),
@@ -32,12 +34,15 @@ mixin _BoardsSections on _BoardsStateBase, _BoardsActions {
         MaterialPageRoute(
           builder: (_) => TaskDetailPage(
             card: task,
-            onChanged: () => localCache.saveInbox(inboxTasks),
-            onDelete: () async {
-              setState(() => inboxTasks.remove(task));
+            onChanged: () async {
+              if (mounted) setState(() {});
               await localCache.saveInbox(inboxTasks);
-              _message('Tugas "${task.title}" dihapus.');
             },
+            onEdited: () async {
+              await _saveTaskRemote(task, null);
+              if (mounted) setState(() {});
+            },
+            onDelete: () => _deleteTask(null, task, askConfirmation: false),
           ),
         ),
       ),
@@ -260,7 +265,7 @@ mixin _BoardsSections on _BoardsStateBase, _BoardsActions {
                       MaterialPageRoute(
                         builder: (_) => BoardPage(project: board),
                       ),
-                    ).then((_) => _load()),
+                    ).then((_) => requestSync()),
                     icon: const Icon(
                       Icons.arrow_circle_right,
                       color: blue,
@@ -400,6 +405,8 @@ mixin _BoardsSections on _BoardsStateBase, _BoardsActions {
   Widget _taskCard(String projectId, CardItem task, {bool inBoard = false}) =>
       LongPressDraggable<CardItem>(
         data: task,
+        onDragStarted: beginInteraction,
+        onDragEnd: (_) => endInteraction(),
         feedback: Material(
           color: Colors.transparent,
           child: SizedBox(
@@ -423,7 +430,14 @@ mixin _BoardsSections on _BoardsStateBase, _BoardsActions {
               MaterialPageRoute(
                 builder: (_) => TaskDetailPage(
                   card: task,
-                  onChanged: () => _saveProjectTasks(projectId),
+                  onChanged: () async {
+                    if (mounted) setState(() {});
+                    await _saveProjectTasks(projectId);
+                  },
+                  onEdited: () async {
+                    await _saveTaskRemote(task, projectId);
+                    if (mounted) setState(() {});
+                  },
                   onDelete: () =>
                       _deleteTask(projectId, task, askConfirmation: false),
                 ),

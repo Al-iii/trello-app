@@ -1,5 +1,6 @@
 library;
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -21,6 +22,7 @@ part 'services/local_cache.dart';
 part 'services/project_api.dart';
 part 'services/task_api.dart';
 part 'widgets/task_widgets.dart';
+part 'widgets/auto_sync.dart';
 part 'pages/auth_gate.dart';
 part 'pages/login_page.dart';
 part 'pages/register_page.dart';

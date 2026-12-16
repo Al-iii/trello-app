@@ -79,6 +79,29 @@ class TaskApi {
     return synced;
   }
 
+  /// Inbox dari server digabung dengan cache lokal: komentar lokal tetap
+  /// dipertahankan dan task lokal yang belum tersinkron tidak hilang.
+  Future<List<CardItem>> syncedInbox() async {
+    final cached = await localCache.inbox();
+    final cachedById = {for (final card in cached) card.id: card};
+    final synced = <CardItem>[];
+    for (final row in await unassignedTasks()) {
+      final card = CardItem.fromApi(row);
+      if (card.id.isEmpty || card.id == 'null') continue;
+      final local = cachedById[card.id];
+      if (local != null) {
+        card
+          ..labels = local.labels
+          ..members = local.members
+          ..comments = local.comments;
+      }
+      synced.add(card);
+    }
+    synced.addAll(cached.where((card) => card.id.startsWith('local_')));
+    await localCache.saveInbox(synced);
+    return synced;
+  }
+
   Future<List<Map<String, dynamic>>> unassignedTasks() async {
     // Endpoint ini memang dipakai oleh web untuk memuat Task List/inbox.
     final r = await apiClient.get(
@@ -141,7 +164,9 @@ class TaskApi {
     return id;
   }
 
-  Future<void> updateTask(CardItem c, String projectId) async {
+  /// Menyimpan perubahan task ke server. [projectId] `null` berarti task
+  /// tidak punya project (masuk Task List/inbox).
+  Future<void> updateTask(CardItem c, String? projectId) async {
     final uri = apiUri('tasks/${Uri.encodeComponent(c.id)}');
     final body = jsonEncode({
       'nama_task': c.title,

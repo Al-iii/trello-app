@@ -290,20 +290,47 @@ mixin _BoardsActions on _BoardsStateBase {
       ),
     );
     if (changed != true) return;
+    final previous = task.toCacheJson();
     setState(() {
       task.title = input.text.trim();
       task.description = description.text.trim();
       task.status = status;
       task.dueDate = deadline?.toIso8601String() ?? '';
     });
-    if (!task.id.startsWith('local_')) {
-      try {
-        await taskApi.updateTask(task, projectId);
-      } catch (_) {}
+    try {
+      await _saveTaskRemote(task, projectId);
+      _message('Tugas "${task.title}" berhasil diperbarui.');
+    } catch (error) {
+      if (mounted) setState(() => _restoreTask(task, previous));
+      _message(_failure('Tugas gagal diperbarui', error));
     }
-    await _saveProjectTasks(projectId);
-    _message('Tugas "${task.title}" berhasil diperbarui.');
   }
+
+  /// Mengirim [task] ke server (project [projectId], `null` = inbox) lalu
+  /// menyimpan cache. Melempar exception bila server menolak.
+  Future<void> _saveTaskRemote(CardItem task, String? projectId) async {
+    if (!task.id.startsWith('local_')) {
+      await taskApi.updateTask(task, projectId);
+    }
+    if (projectId == null) {
+      await localCache.saveInbox(inboxTasks);
+    } else {
+      await _saveProjectTasks(projectId);
+    }
+  }
+
+  void _restoreTask(CardItem task, Map<String, dynamic> snapshot) {
+    final old = CardItem.fromCacheJson(snapshot);
+    task
+      ..title = old.title
+      ..description = old.description
+      ..status = old.status
+      ..dueDate = old.dueDate;
+  }
+
+  String _failure(String prefix, Object error) =>
+      '$prefix. Perubahan dikembalikan. '
+      '${error.toString().replaceFirst('Exception: ', '')}';
 
   Future<void> _editProject(Map<String, dynamic> board) async {
     final input = TextEditingController(text: name(board));
@@ -391,8 +418,18 @@ mixin _BoardsActions on _BoardsStateBase {
       }
     });
     try {
-      if (!task.id.startsWith('local_') && targetProjectId != null) {
+      if (!task.id.startsWith('local_')) {
         await taskApi.updateTask(task, targetProjectId);
+      } else if (targetProjectId != null) {
+        // Task lokal dari inbox baru dibuat di server saat masuk project.
+        final newId = await taskApi.createTask(
+          task.title,
+          targetProjectId,
+          status: task.status,
+          description: task.description,
+          dueDate: task.dueDate,
+        );
+        if (mounted) setState(() => task.id = newId);
       }
       await localCache.saveInbox(inboxTasks);
       if (sourceProjectId != null) await _saveProjectTasks(sourceProjectId);
@@ -414,20 +451,40 @@ mixin _BoardsActions on _BoardsStateBase {
     }
   }
 
-  Future<void> _deleteTask(
-    String projectId,
+  /// Menghapus task di server lalu dari tampilan ([projectId] `null` = inbox).
+  /// Mengembalikan `true` bila berhasil.
+  Future<bool> _deleteTask(
+    String? projectId,
     CardItem task, {
     bool askConfirmation = true,
   }) async {
-    if (askConfirmation && !await _confirmDelete('tugas', task.title)) return;
-    setState(() => tasks[projectId]?.remove(task));
-    if (!task.id.startsWith('local_')) {
-      try {
-        await taskApi.deleteTask(task.id);
-      } catch (_) {}
+    if (askConfirmation && !await _confirmDelete('tugas', task.title)) {
+      return false;
     }
-    await _saveProjectTasks(projectId);
+    try {
+      if (!task.id.startsWith('local_')) await taskApi.deleteTask(task.id);
+    } catch (error) {
+      _message(
+        'Tugas gagal dihapus. '
+        '${error.toString().replaceFirst('Exception: ', '')}',
+      );
+      return false;
+    }
+    if (!mounted) return true;
+    setState(() {
+      if (projectId == null) {
+        inboxTasks.remove(task);
+      } else {
+        tasks[projectId]?.remove(task);
+      }
+    });
+    if (projectId == null) {
+      await localCache.saveInbox(inboxTasks);
+    } else {
+      await _saveProjectTasks(projectId);
+    }
     _message('Tugas "${task.title}" dihapus.');
+    return true;
   }
 
   Future<bool> _confirmDelete(String type, String name) async =>
@@ -560,19 +617,20 @@ mixin _BoardsActions on _BoardsStateBase {
       ),
     );
     if (ok != true) return;
+    final previous = task.toCacheJson();
     setState(() {
       task.title = input.text.trim();
       task.description = description.text.trim();
       task.dueDate = deadline?.toIso8601String() ?? '';
     });
-    await localCache.saveInbox(inboxTasks);
-    _message('Tugas "${task.title}" berhasil diperbarui.');
+    try {
+      await _saveTaskRemote(task, null);
+      _message('Tugas "${task.title}" berhasil diperbarui.');
+    } catch (error) {
+      if (mounted) setState(() => _restoreTask(task, previous));
+      _message(_failure('Tugas gagal diperbarui', error));
+    }
   }
 
-  Future<void> _deleteInboxTask(CardItem task) async {
-    if (!await _confirmDelete('tugas', task.title)) return;
-    setState(() => inboxTasks.remove(task));
-    await localCache.saveInbox(inboxTasks);
-    _message('Tugas "${task.title}" dihapus.');
-  }
+  Future<bool> _deleteInboxTask(CardItem task) => _deleteTask(null, task);
 }

@@ -2,12 +2,21 @@ part of '../procode_app.dart';
 
 class TaskDetailPage extends StatefulWidget {
   final CardItem card;
+
+  /// Dipanggil setelah komentar berubah (disimpan lokal).
   final Future<void> Function() onChanged;
-  final Future<void> Function()? onDelete;
+
+  /// Dipanggil setelah judul/deskripsi/tenggat diedit. Harus menyimpan ke
+  /// server dan melempar exception bila gagal, agar perubahan dikembalikan.
+  final Future<void> Function() onEdited;
+
+  /// Menghapus task. Mengembalikan `true` bila berhasil dihapus.
+  final Future<bool> Function()? onDelete;
   const TaskDetailPage({
     super.key,
     required this.card,
     required this.onChanged,
+    required this.onEdited,
     this.onDelete,
   });
   @override
@@ -114,16 +123,32 @@ class _TaskDetailPageState extends State<TaskDetailPage> {
       ),
     );
     if (ok == true) {
+      final card = widget.card;
+      final previous = (card.title, card.description, card.dueDate);
       setState(() {
-        widget.card.title = title.text.trim();
-        widget.card.description = description.text.trim();
-        widget.card.dueDate = deadline?.toIso8601String() ?? '';
+        card.title = title.text.trim();
+        card.description = description.text.trim();
+        card.dueDate = deadline?.toIso8601String() ?? '';
       });
-      await widget.onChanged();
+      var message = 'Tugas berhasil diperbarui.';
+      try {
+        await widget.onEdited();
+      } catch (error) {
+        if (mounted) {
+          setState(() {
+            card.title = previous.$1;
+            card.description = previous.$2;
+            card.dueDate = previous.$3;
+          });
+        }
+        message =
+            'Tugas gagal diperbarui. Perubahan dikembalikan. '
+            '${error.toString().replaceFirst('Exception: ', '')}';
+      }
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Tugas berhasil diperbarui.')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(message)));
       }
     }
   }
@@ -162,8 +187,8 @@ class _TaskDetailPageState extends State<TaskDetailPage> {
               ),
             );
             if (confirmed != true) return;
-            if (widget.onDelete != null) await widget.onDelete!();
-            if (context.mounted) Navigator.pop(context);
+            final deleted = widget.onDelete == null || await widget.onDelete!();
+            if (deleted && context.mounted) Navigator.pop(context);
           },
           icon: const Icon(Icons.delete_outline, color: Colors.red),
         ),

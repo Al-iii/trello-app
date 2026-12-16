@@ -12,7 +12,8 @@ const _boardSemesters = [
 
 /// State bersama halaman daftar project: data, pemuatan dari API/cache,
 /// filter, dan helper tampilan status.
-abstract class _BoardsStateBase extends State<BoardsPage> {
+abstract class _BoardsStateBase extends State<BoardsPage>
+    with _AutoSync<BoardsPage> {
   final Map<String, List<CardItem>> tasks = {};
   final Set<String> openProjects = {};
   final search = TextEditingController();
@@ -28,6 +29,31 @@ abstract class _BoardsStateBase extends State<BoardsPage> {
   void initState() {
     super.initState();
     _load();
+    startAutoSync();
+  }
+
+  /// Sinkronisasi diam-diam (tanpa indikator loading): inbox, daftar
+  /// project, dan task tiap project diambil dulu, lalu diterapkan sekaligus.
+  @override
+  Future<void> syncFromServer(bool Function() isStale) async {
+    final freshInbox = await taskApi.syncedInbox();
+    final freshBoards = await projectApi.projects();
+    final freshTasks = <String, List<CardItem>>{};
+    for (final board in freshBoards) {
+      final projectId = id(board);
+      freshTasks[projectId] = await taskApi.syncedProjectCards(projectId);
+      if (board['users'] is List) board['_serverMembers'] = board['users'];
+    }
+    if (isStale()) return;
+    setState(() {
+      inboxTasks = freshInbox;
+      boards = freshBoards;
+      tasks
+        ..clear()
+        ..addAll(freshTasks);
+      loadError = null;
+    });
+    await localCache.saveBoardCache(boards);
   }
 
   @override
@@ -51,11 +77,7 @@ abstract class _BoardsStateBase extends State<BoardsPage> {
     boards = await localCache.boardCache();
     inboxTasks = await localCache.inbox();
     try {
-      final remoteInbox = await taskApi.unassignedTasks();
-      if (remoteInbox.isNotEmpty) {
-        inboxTasks = remoteInbox.map(CardItem.fromApi).toList();
-        await localCache.saveInbox(inboxTasks);
-      }
+      inboxTasks = await taskApi.syncedInbox();
     } catch (_) {}
     try {
       boards = await projectApi.projects();

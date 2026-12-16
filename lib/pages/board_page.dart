@@ -30,7 +30,7 @@ class BoardPage extends StatefulWidget {
   State<BoardPage> createState() => _ProjectBoardState();
 }
 
-class _ProjectBoardState extends State<BoardPage> {
+class _ProjectBoardState extends State<BoardPage> with _AutoSync<BoardPage> {
   late final String projectId;
   late final String title;
   List<CardItem> cards = [];
@@ -43,6 +43,43 @@ class _ProjectBoardState extends State<BoardPage> {
     title =
         '${widget.project['nama_project'] ?? widget.project['name'] ?? 'Project'}';
     _load();
+    startAutoSync();
+  }
+
+  /// Sinkronisasi ringan berkala: card dan anggota project terbaru.
+  @override
+  Future<void> syncFromServer(bool Function() isStale) async {
+    final freshCards = await taskApi.syncedProjectCards(projectId);
+    List<Map<String, dynamic>> freshUsers = [];
+    try {
+      freshUsers = await projectApi.projectUsers(projectId);
+    } catch (_) {
+      // Anggota tetap memakai data terakhir bila endpoint tidak tersedia.
+    }
+    if (isStale()) return;
+    setState(() {
+      cards = freshCards;
+      if (freshUsers.isNotEmpty) _replaceMembers(_withProjectOwner(freshUsers));
+    });
+    if (freshUsers.isNotEmpty) {
+      await projectApi.rememberUsers(freshUsers);
+      await _cacheMemberLabels();
+    }
+  }
+
+  void _showMessage(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  /// Mengirim perubahan [item] ke server lalu menyimpan cache.
+  Future<void> _saveRemote(CardItem item) async {
+    if (!item.id.startsWith('local_')) {
+      await taskApi.updateTask(item, projectId);
+    }
+    await _save();
   }
 
   Future<void> _load() async {
@@ -786,22 +823,55 @@ class _ProjectBoardState extends State<BoardPage> {
       ),
     );
     if (ok == true) {
+      final previous = item.toCacheJson();
       setState(() {
         item.title = title.text.trim();
         item.description = description.text.trim();
         item.status = status;
         item.dueDate = deadline?.toIso8601String() ?? '';
       });
-      await _save();
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Tugas "${item.title}" berhasil diperbarui.')),
+      try {
+        await _saveRemote(item);
+        _showMessage('Tugas "${item.title}" berhasil diperbarui.');
+      } catch (error) {
+        if (mounted) setState(() => _restore(item, previous));
+        _showMessage(
+          'Tugas gagal diperbarui. Perubahan dikembalikan. '
+          '${error.toString().replaceFirst('Exception: ', '')}',
         );
       }
     }
   }
 
-  Future<void> _delete(CardItem item) async {
+  void _restore(CardItem item, Map<String, dynamic> snapshot) {
+    final old = CardItem.fromCacheJson(snapshot);
+    item
+      ..title = old.title
+      ..description = old.description
+      ..status = old.status
+      ..dueDate = old.dueDate;
+  }
+
+  /// Menghapus task di server lalu dari tampilan. Mengembalikan `true` bila
+  /// berhasil.
+  Future<bool> _delete(CardItem item, {bool askConfirmation = true}) async {
+    if (askConfirmation && !await _confirmDelete(item)) return false;
+    try {
+      if (!item.id.startsWith('local_')) await taskApi.deleteTask(item.id);
+    } catch (error) {
+      _showMessage(
+        'Tugas gagal dihapus. '
+        '${error.toString().replaceFirst('Exception: ', '')}',
+      );
+      return false;
+    }
+    if (mounted) setState(() => cards.remove(item));
+    await _save();
+    _showMessage('Tugas "${item.title}" dihapus.');
+    return true;
+  }
+
+  Future<bool> _confirmDelete(CardItem item) async {
     final ok = await showDialog<bool>(
       context: context,
       builder: (_) => AppDialog(
@@ -817,14 +887,7 @@ class _ProjectBoardState extends State<BoardPage> {
         ],
       ),
     );
-    if (ok != true) return;
-    setState(() => cards.remove(item));
-    await _save();
-    if (mounted) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Tugas dihapus.')));
-    }
+    return ok == true;
   }
 
   @override
@@ -929,6 +992,8 @@ class _ProjectBoardState extends State<BoardPage> {
 
   Widget _projectTaskCard(CardItem item) => LongPressDraggable<CardItem>(
     data: item,
+    onDragStarted: beginInteraction,
+    onDragEnd: (_) => endInteraction(),
     feedback: Material(
       color: Colors.transparent,
       child: SizedBox(
@@ -944,16 +1009,15 @@ class _ProjectBoardState extends State<BoardPage> {
         MaterialPageRoute(
           builder: (_) => TaskDetailPage(
             card: item,
-            onChanged: _save,
-            onDelete: () async {
-              setState(() => cards.remove(item));
+            onChanged: () async {
+              if (mounted) setState(() {});
               await _save();
-              if (mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text('Tugas "${item.title}" dihapus.')),
-                );
-              }
             },
+            onEdited: () async {
+              await _saveRemote(item);
+              if (mounted) setState(() {});
+            },
+            onDelete: () => _delete(item, askConfirmation: false),
           ),
         ),
       ),
