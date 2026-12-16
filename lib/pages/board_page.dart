@@ -569,12 +569,13 @@ class _ProjectBoardState extends State<BoardPage> {
       await _save();
     } catch (_) {
       setState(() => card.status = previous);
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text('Status gagal diperbarui. Perubahan dikembalikan.'),
           ),
         );
+      }
     }
   }
 
@@ -817,10 +818,11 @@ class _ProjectBoardState extends State<BoardPage> {
     if (ok != true) return;
     setState(() => cards.remove(item));
     await _save();
-    if (mounted)
+    if (mounted) {
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(const SnackBar(content: Text('Tugas dihapus.')));
+    }
   }
 
   @override

@@ -78,8 +78,9 @@ class AuthService {
       body: jsonEncode({'email': email, 'password': password}),
     );
     final j = _json(r);
-    if (r.statusCode < 200 || r.statusCode >= 300)
+    if (r.statusCode < 200 || r.statusCode >= 300) {
       throw Exception('${j['error'] ?? j['message'] ?? 'Login gagal'}');
+    }
     final t = '${j['access_token'] ?? ''}';
     if (t.isEmpty) throw Exception('Token login tidak ditemukan');
     await storage.write(key: 'access_token', value: t);
@@ -160,8 +161,9 @@ class AuthService {
       }),
     );
     final j = _json(r);
-    if (r.statusCode < 200 || r.statusCode >= 300)
+    if (r.statusCode < 200 || r.statusCode >= 300) {
       throw Exception('${j['error'] ?? j['message'] ?? 'Pendaftaran gagal'}');
+    }
   }
 
   Future<List<Map<String, dynamic>>> projects() async {
@@ -213,8 +215,9 @@ class AuthService {
       body: jsonEncode({'nama_project': name}),
     );
     final j = _json(r);
-    if (r.statusCode < 200 || r.statusCode >= 300)
+    if (r.statusCode < 200 || r.statusCode >= 300) {
       throw Exception('Board gagal dibuat');
+    }
     return Map<String, dynamic>.from(j['project'] ?? j['data'] ?? j);
   }
 
@@ -419,8 +422,9 @@ class AuthService {
       headers: await headers(),
       body: jsonEncode({'nama_project': name}),
     );
-    if (r.statusCode < 200 || r.statusCode >= 300)
+    if (r.statusCode < 200 || r.statusCode >= 300) {
       throw Exception('Board gagal diperbarui');
+    }
   }
 
   Future<void> deleteProject(String id) async {
@@ -428,8 +432,9 @@ class AuthService {
       apiUri('projects/${Uri.encodeComponent(id)}'),
       headers: await headers(),
     );
-    if (r.statusCode < 200 || r.statusCode >= 300)
+    if (r.statusCode < 200 || r.statusCode >= 300) {
       throw Exception('Board gagal dihapus');
+    }
   }
 
   Future<void> saveBoardCache(List<Map<String, dynamic>> boards) async {
@@ -552,8 +557,9 @@ class AuthService {
       apiUri('tasks', {'idproject': projectId}),
       headers: await headers(),
     );
-    if (r.statusCode < 200 || r.statusCode >= 300)
+    if (r.statusCode < 200 || r.statusCode >= 300) {
       throw Exception('Card gagal dimuat');
+    }
     final j = jsonDecode(r.body);
     return List<Map<String, dynamic>>.from(
       (j is List ? j : j['data'] ?? []).map(

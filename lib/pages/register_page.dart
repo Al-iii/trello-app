@@ -15,10 +15,11 @@ class _RegisterState extends State<RegisterPage> {
     if (name.text.trim().isEmpty ||
         email.text.trim().isEmpty ||
         pass.text.length < 8 ||
-        pass.text != confirm.text)
+        pass.text != confirm.text) {
       return _msg(
         'Isi data lengkap. Password minimal 8 karakter dan harus sama.',
       );
+    }
     try {
       await auth.register(name.text.trim(), email.text.trim(), pass.text);
       if (mounted) {

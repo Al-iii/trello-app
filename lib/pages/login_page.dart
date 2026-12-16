@@ -10,16 +10,18 @@ class _LoginState extends State<LoginPage> {
   final email = TextEditingController(), password = TextEditingController();
   bool busy = false;
   Future<void> login() async {
-    if (email.text.trim().isEmpty || password.text.isEmpty)
+    if (email.text.trim().isEmpty || password.text.isEmpty) {
       return _msg('Email dan password wajib diisi');
+    }
     setState(() => busy = true);
     try {
       currentUser.value = await auth.login(email.text.trim(), password.text);
-      if (mounted)
+      if (mounted) {
         Navigator.pushReplacement(
           context,
           MaterialPageRoute(builder: (_) => const BoardsPage()),
         );
+      }
     } catch (e) {
       _msg('$e');
     } finally {

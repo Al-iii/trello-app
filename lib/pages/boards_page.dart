@@ -43,11 +43,12 @@ class _BoardsState extends State<BoardsPage> {
       '${board['nama_project'] ?? board['name'] ?? 'Project'}';
 
   Future<void> _load() async {
-    if (mounted)
+    if (mounted) {
       setState(() {
         loading = true;
         loadError = null;
       });
+    }
     boards = await auth.boardCache();
     inboxTasks = await auth.inbox();
     try {
@@ -256,7 +257,7 @@ class _BoardsState extends State<BoardsPage> {
                   ),
                   const SizedBox(height: 12),
                   DropdownButtonFormField<String?>(
-                    value: project,
+                    initialValue: project,
                     decoration: const InputDecoration(
                       labelText: 'Project',
                       border: OutlineInputBorder(),
@@ -499,26 +500,31 @@ class _BoardsState extends State<BoardsPage> {
         list.removeWhere((item) => item.id == task.id);
       }
       task.status = status;
-      if (targetProjectId == null)
+      if (targetProjectId == null) {
         inboxTasks.add(task);
-      else
+      } else {
         tasks.putIfAbsent(targetProjectId, () => []).add(task);
+      }
     });
     try {
-      if (!task.id.startsWith('local_') && targetProjectId != null)
+      if (!task.id.startsWith('local_') && targetProjectId != null) {
         await auth.updateTask(task, targetProjectId);
+      }
       await auth.saveInbox(inboxTasks);
       if (sourceProjectId != null) await _saveProjectTasks(sourceProjectId);
-      if (targetProjectId != null && targetProjectId != sourceProjectId)
+      if (targetProjectId != null && targetProjectId != sourceProjectId) {
         await _saveProjectTasks(targetProjectId);
+      }
     } catch (_) {
       setState(() {
         inboxTasks = oldInbox;
         task.status = oldStatus;
-        if (sourceProjectId != null && oldSource != null)
+        if (sourceProjectId != null && oldSource != null) {
           tasks[sourceProjectId] = oldSource;
-        if (targetProjectId != null && oldTarget != null)
+        }
+        if (targetProjectId != null && oldTarget != null) {
           tasks[targetProjectId] = oldTarget;
+        }
       });
       _message('Tugas gagal dipindahkan. Perubahan dikembalikan.');
     }
@@ -593,12 +599,13 @@ class _BoardsState extends State<BoardsPage> {
     if (ok != true) return;
     await auth.logout();
     currentUser.value = null;
-    if (mounted)
+    if (mounted) {
       Navigator.pushAndRemoveUntil(
         context,
         MaterialPageRoute(builder: (_) => const LoginPage()),
         (_) => false,
       );
+    }
   }
 
   void _message(String message) => ScaffoldMessenger.of(
@@ -621,11 +628,12 @@ class _BoardsState extends State<BoardsPage> {
           position: PopupMenuPosition.under,
           offset: const Offset(0, 16),
           onSelected: (value) {
-            if (value == 'profile')
+            if (value == 'profile') {
               Navigator.push(
                 context,
                 MaterialPageRoute(builder: (_) => const ProfilePage()),
               );
+            }
             if (value == 'logout') _logout();
           },
           itemBuilder: (_) => const [
@@ -1049,10 +1057,11 @@ class _BoardsState extends State<BoardsPage> {
         final label = '${value['name'] ?? value['email'] ?? ''}'.trim();
         if (label.isNotEmpty) people.add(label);
       }
-      if (value is List)
+      if (value is List) {
         for (final item in value) {
           addPerson(item);
         }
+      }
     }
 
     addPerson(board['owner']);
@@ -1084,10 +1093,11 @@ class _BoardsState extends State<BoardsPage> {
                   Expanded(
                     child: InkWell(
                       onTap: () => setState(() {
-                        if (open)
+                        if (open) {
                           openProjects.remove(projectId);
-                        else
+                        } else {
                           openProjects.add(projectId);
+                        }
                       }),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
