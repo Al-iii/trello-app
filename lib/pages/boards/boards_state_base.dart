@@ -38,11 +38,11 @@ abstract class _BoardsStateBase extends State<BoardsPage>
   Future<void> syncFromServer(bool Function() isStale) async {
     final freshInbox = await taskApi.syncedInbox();
     final freshBoards = await projectApi.projects();
+    await projectApi.attachMembers(freshBoards);
     final freshTasks = <String, List<CardItem>>{};
     for (final board in freshBoards) {
       final projectId = id(board);
       freshTasks[projectId] = await taskApi.syncedProjectCards(projectId);
-      if (board['users'] is List) board['_serverMembers'] = board['users'];
     }
     if (isStale()) return;
     setState(() {
@@ -81,6 +81,7 @@ abstract class _BoardsStateBase extends State<BoardsPage>
     } catch (_) {}
     try {
       boards = await projectApi.projects();
+      await projectApi.attachMembers(boards);
       await localCache.saveBoardCache(boards);
     } catch (error) {
       loadError = error.toString().replaceFirst('Exception: ', '');
@@ -94,11 +95,6 @@ abstract class _BoardsStateBase extends State<BoardsPage>
         cards = await localCache.cardCache(projectId);
       }
       tasks[projectId] = cards;
-      // GET /projects sudah menyertakan `users`. Hindari satu request anggota
-      // tambahan per project; endpoint khusus dipakai saat daftar perlu di-refresh.
-      if (board['users'] is List) {
-        board['_serverMembers'] = board['users'];
-      }
     }
     await localCache.saveBoardCache(boards);
     if (mounted) setState(() => loading = false);

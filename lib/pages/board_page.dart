@@ -32,7 +32,7 @@ class BoardPage extends StatefulWidget {
 
 class _ProjectBoardState extends State<BoardPage> with _AutoSync<BoardPage> {
   late final String projectId;
-  late final String title;
+  late String title;
   List<CardItem> cards = [];
   List<_ProjectMember> collaborators = [];
   bool loading = true;
@@ -496,6 +496,20 @@ class _ProjectBoardState extends State<BoardPage> with _AutoSync<BoardPage> {
                                       label: Text('Pemilik'),
                                       visualDensity: VisualDensity.compact,
                                     )
+                                  : _currentUserOwnsProject() &&
+                                        member.id.isNotEmpty
+                                  ? IconButton(
+                                      tooltip: 'Hapus dari project',
+                                      icon: const Icon(
+                                        Icons.person_remove_outlined,
+                                        color: Colors.red,
+                                      ),
+                                      onPressed: () async {
+                                        final removed =
+                                            await _removeCollaborator(member);
+                                        if (removed) refresh(() {});
+                                      },
+                                    )
                                   : null,
                             );
                           },
@@ -593,6 +607,125 @@ class _ProjectBoardState extends State<BoardPage> with _AutoSync<BoardPage> {
           ),
         );
       },
+    );
+  }
+
+  /// Mengeluarkan [member] dari project setelah konfirmasi. Mengembalikan
+  /// `true` bila berhasil.
+  Future<bool> _removeCollaborator(_ProjectMember member) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AppDialog(
+        title: const Text('Hapus kolaborator?'),
+        content: Text(
+          '${member.label} tidak akan bisa membuka project "$title" lagi.',
+        ),
+        actions: [
+          DialogActionRow(
+            onCancel: () => Navigator.pop(dialogContext, false),
+            onSubmit: () => Navigator.pop(dialogContext, true),
+            submitLabel: 'Hapus',
+            destructive: true,
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return false;
+    try {
+      await projectApi.removeCollaborator(projectId, member.id);
+    } catch (error) {
+      _showMessage(error.toString().replaceFirst('Exception: ', ''));
+      return false;
+    }
+    if (mounted) setState(() => collaborators.remove(member));
+    await _cacheMemberLabels();
+    _showMessage('${member.label} dihapus dari project.');
+    return true;
+  }
+
+  Future<void> _editProject() async {
+    final input = TextEditingController(text: title);
+    final form = GlobalKey<FormState>();
+    final changed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AppDialog(
+        title: const Text('Edit project'),
+        content: Form(
+          key: form,
+          child: TextFormField(
+            controller: input,
+            autofocus: true,
+            decoration: const InputDecoration(labelText: 'Nama project'),
+            validator: (value) => value == null || value.trim().isEmpty
+                ? 'Nama project wajib diisi'
+                : null,
+          ),
+        ),
+        actions: [
+          DialogActionRow(
+            onCancel: () => Navigator.pop(dialogContext, false),
+            onSubmit: () {
+              if (form.currentState!.validate()) {
+                Navigator.pop(dialogContext, true);
+              }
+            },
+            submitLabel: 'Simpan',
+          ),
+        ],
+      ),
+    );
+    final newName = input.text.trim();
+    if (changed != true || newName == title) return;
+    try {
+      await projectApi.updateProject(projectId, newName);
+    } catch (error) {
+      _showMessage(error.toString().replaceFirst('Exception: ', ''));
+      return;
+    }
+    if (!mounted) return;
+    setState(() {
+      title = newName;
+      if (widget.project.containsKey('name') &&
+          !widget.project.containsKey('nama_project')) {
+        widget.project['name'] = newName;
+      } else {
+        widget.project['nama_project'] = newName;
+      }
+    });
+    _showMessage('Project "$newName" berhasil diperbarui.');
+  }
+
+  Future<void> _deleteProject() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AppDialog(
+        title: const Text('Hapus project?'),
+        content: Text(
+          'Project "$title" akan dihapus untuk semua anggota. Task di '
+          'dalamnya dipindahkan ke Task List.',
+        ),
+        actions: [
+          DialogActionRow(
+            onCancel: () => Navigator.pop(dialogContext, false),
+            onSubmit: () => Navigator.pop(dialogContext, true),
+            submitLabel: 'Hapus',
+            destructive: true,
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      await projectApi.deleteProject(projectId);
+    } catch (error) {
+      _showMessage(error.toString().replaceFirst('Exception: ', ''));
+      return;
+    }
+    if (!mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    Navigator.pop(context);
+    messenger.showSnackBar(
+      SnackBar(content: Text('Project "$title" dihapus.')),
     );
   }
 
@@ -904,6 +1037,37 @@ class _ProjectBoardState extends State<BoardPage> with _AutoSync<BoardPage> {
           onPressed: _collaboratorDialog,
           icon: const Icon(Icons.group_add_outlined),
         ),
+        if (_currentUserOwnsProject())
+          PopupMenuButton<String>(
+            tooltip: 'Aksi project',
+            position: PopupMenuPosition.under,
+            onSelected: (value) {
+              if (value == 'edit') _editProject();
+              if (value == 'delete') _deleteProject();
+            },
+            itemBuilder: (_) => const [
+              PopupMenuItem(
+                value: 'edit',
+                child: Row(
+                  children: [
+                    Icon(Icons.edit_outlined, color: Colors.black87),
+                    SizedBox(width: 10),
+                    Text('Edit project'),
+                  ],
+                ),
+              ),
+              PopupMenuItem(
+                value: 'delete',
+                child: Row(
+                  children: [
+                    Icon(Icons.delete_outline, color: Colors.red),
+                    SizedBox(width: 10),
+                    Text('Hapus project', style: TextStyle(color: Colors.red)),
+                  ],
+                ),
+              ),
+            ],
+          ),
       ],
     ),
     floatingActionButton: FloatingActionButton(

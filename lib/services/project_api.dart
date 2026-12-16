@@ -191,6 +191,11 @@ class ProjectApi {
     }
     final decoded = r.body.isEmpty ? <dynamic>[] : jsonDecode(r.body);
     dynamic list = decoded;
+    // Backend mengembalikan {owner: {...}, users: [...]}; pemilik ikut
+    // dimasukkan agar namanya tampil tanpa memanggil /users/{id}.
+    final owner = decoded is Map && decoded['owner'] is Map
+        ? {...Map<String, dynamic>.from(decoded['owner']), 'is_owner': true}
+        : null;
     if (decoded is Map) {
       list =
           decoded['data'] ??
@@ -206,10 +211,74 @@ class ProjectApi {
             <dynamic>[];
       }
     }
-    if (list is! List) return [];
-    return List<Map<String, dynamic>>.from(
-      list.whereType<Map>().map((item) => Map<String, dynamic>.from(item)),
+    if (list is! List) return [?owner];
+    final users = list
+        .whereType<Map>()
+        .map((item) => Map<String, dynamic>.from(item))
+        .where((user) => owner == null || '${user['id']}' != '${owner['id']}');
+    return [?owner, ...users];
+  }
+
+  /// Mengeluarkan kolaborator dari project (hanya pemilik project).
+  Future<void> removeCollaborator(String projectId, String userId) async {
+    final r = await apiClient.delete(
+      apiUri(
+        'project/${Uri.encodeComponent(projectId)}/remove/'
+        '${Uri.encodeComponent(userId)}',
+      ),
+      headers: await session.headers(),
     );
+    if (r.statusCode < 200 || r.statusCode >= 300) {
+      final json = _json(r);
+      throw Exception(
+        '${json['message'] ?? 'Kolaborator gagal dihapus'} (${r.statusCode})',
+      );
+    }
+  }
+
+  /// Profil pengguna yang sudah pernah dimuat, per ID pengguna.
+  Future<Map<String, Map<String, dynamic>>> knownUsers() async {
+    final p = await SharedPreferences.getInstance();
+    final stored = p.getString('known_user_profiles');
+    if (stored == null) return {};
+    final directory = Map<String, dynamic>.from(jsonDecode(stored));
+    return {
+      for (final entry in directory.entries)
+        if (entry.value is Map)
+          entry.key: Map<String, dynamic>.from(entry.value),
+    };
+  }
+
+  /// ID pemilik dan kolaborator sebuah project dari data `/projects`.
+  List<String> memberIds(Map<String, dynamic> project) => [
+    '${project['iduser'] ?? ''}',
+    if (project['collaborators'] is List)
+      for (final item in project['collaborators'] as List)
+        if (item is Map) '${item['user_id'] ?? ''}',
+  ].where((id) => id.isNotEmpty && id != 'null').toList();
+
+  /// Daftar anggota (pemilik dulu) beserta nama, untuk setiap project.
+  /// Profil yang belum dikenal diambil sekali dari `/project/{id}/users`,
+  /// sehingga sinkronisasi berikutnya tidak menambah request.
+  Future<void> attachMembers(List<Map<String, dynamic>> projects) async {
+    var known = await knownUsers();
+    for (final project in projects) {
+      final ids = memberIds(project);
+      if (ids.any((id) => !known.containsKey(id))) {
+        final projectId = '${project['idproject'] ?? project['id'] ?? ''}';
+        try {
+          await rememberUsers(await projectUsers(projectId));
+          known = await knownUsers();
+        } catch (_) {
+          // Anggota yang belum dikenal dilewati sampai sinkronisasi berikutnya.
+        }
+      }
+      final ownerId = ids.isEmpty ? '' : ids.first;
+      project['_members'] = [
+        for (final id in ids.toSet())
+          if (known[id] != null) {...known[id]!, 'is_owner': id == ownerId},
+      ];
+    }
   }
 
   Future<Map<String, dynamic>> checkProjectEmail(

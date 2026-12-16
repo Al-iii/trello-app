@@ -142,10 +142,27 @@ class TaskApi {
         ? serverCommentEntry(
             Map<String, dynamic>.from(raw),
             fallbackAuthor: displayNameFor(currentUser.value),
+            fallbackAuthorId: currentUser.value?.id,
             fallbackBody: body,
             fallbackParentId: parentId,
           )
         : null;
+  }
+
+  /// Menghapus komentar di server. [entry] adalah komentar format lokal.
+  Future<void> deleteComment(String entry) async {
+    final id = serverCommentId(entry);
+    if (id == null) return;
+    final r = await apiClient.delete(
+      apiUri('comments/${Uri.encodeComponent(id)}'),
+      headers: await session.headers(),
+    );
+    if (r.statusCode < 200 || r.statusCode >= 300) {
+      final json = _json(r);
+      throw Exception(
+        '${json['message'] ?? 'Komentar gagal dihapus'} (${r.statusCode})',
+      );
+    }
   }
 
   /// Inbox dari server digabung dengan cache lokal: komentar lokal tetap
@@ -274,11 +291,12 @@ final taskApi = TaskApi();
 const serverCommentPrefix = 'srv_';
 
 /// Mengubah komentar dari server menjadi format simpan lokal
-/// `v2␟srv_<id>␟<parent>␟<penulis>␟<isi>`. Mengembalikan `null` bila
-/// komentar tidak punya ID.
+/// `v3␟srv_<id>␟<parent>␟<id penulis>␟<penulis>␟<isi>`. Mengembalikan
+/// `null` bila komentar tidak punya ID.
 String? serverCommentEntry(
   Map<String, dynamic> comment, {
   String? fallbackAuthor,
+  String? fallbackAuthorId,
   String? fallbackBody,
   String? fallbackParentId,
 }) {
@@ -292,6 +310,9 @@ String? serverCommentEntry(
     comment['parent_id'] ?? comment['parent'] ?? fallbackParentId,
   );
   final user = comment['user'];
+  var authorId = text(
+    comment['user_id'] ?? (user is Map ? user['id'] : null) ?? fallbackAuthorId,
+  );
   var author = user is Map
       ? text(user['name'] ?? user['nama'] ?? user['email'])
       : text(comment['user_name'] ?? comment['name'] ?? comment['author']);
@@ -299,14 +320,26 @@ String? serverCommentEntry(
   final body = text(comment['body'] ?? comment['isi'] ?? fallbackBody);
   const separator = '\u001f';
   return [
-    'v2',
+    'v3',
     '$serverCommentPrefix$id',
     parent.isEmpty ? '' : '$serverCommentPrefix$parent',
+    authorId,
     author,
     body,
   ].join(separator);
 }
 
 /// `true` bila [entry] adalah komentar yang tersimpan di server.
-bool isServerComment(String entry) =>
-    entry.startsWith('v2\u001f$serverCommentPrefix');
+bool isServerComment(String entry) => serverCommentId(entry) != null;
+
+/// ID komentar di server untuk [entry], atau `null` bila komentar lokal.
+String? serverCommentId(String entry) {
+  final parts = entry.split('\u001f');
+  if (parts.length < 2 || (parts.first != 'v2' && parts.first != 'v3')) {
+    return null;
+  }
+  final id = parts[1];
+  return id.startsWith(serverCommentPrefix)
+      ? id.substring(serverCommentPrefix.length)
+      : null;
+}
