@@ -6,8 +6,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_linkify/flutter_linkify.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
-import 'package:kanban_board/kanban_board.dart';
-import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -23,7 +21,6 @@ part 'pages/login_page.dart';
 part 'pages/register_page.dart';
 part 'pages/boards_page.dart';
 part 'pages/profile_page.dart';
-part 'pages/legacy_board_page.dart';
 part 'pages/board_page.dart';
 part 'pages/task_detail_page.dart';
 
