@@ -19,6 +19,9 @@ flutter analyze
 flutter test
 ```
 
+Setiap push ke `main` dan setiap pull request dicek otomatis oleh GitHub
+Actions (`.github/workflows/flutter.yml`): format, analyze, dan test.
+
 ## Struktur `lib/`
 
 | Folder / file | Isi |
