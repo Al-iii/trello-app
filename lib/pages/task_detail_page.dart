@@ -155,6 +155,65 @@ class _TaskDetailPageState extends State<TaskDetailPage>
     if (entry == null) await requestSync();
   }
 
+  /// Komentar di server hanya bisa dihapus penulisnya; komentar yang hanya
+  /// tersimpan di perangkat ini selalu bisa dihapus.
+  bool _canDeleteComment(_CommentData comment) {
+    if (!isServerComment(comment.raw)) return true;
+    final user = currentUser.value;
+    if (user == null) return false;
+    if (comment.authorId.isNotEmpty && user.id.isNotEmpty) {
+      return comment.authorId == user.id;
+    }
+    return comment.author == displayNameFor(user);
+  }
+
+  Future<void> _deleteComment(_CommentData comment) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AppDialog(
+        title: const Text('Hapus komentar?'),
+        content: Text(
+          'Komentar "${comment.body}" akan dihapus untuk semua anggota.',
+        ),
+        actions: [
+          DialogActionRow(
+            onCancel: () => Navigator.pop(dialogContext, false),
+            onSubmit: () => Navigator.pop(dialogContext, true),
+            submitLabel: 'Hapus',
+            destructive: true,
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      await taskApi.deleteComment(comment.raw);
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(error.toString().replaceFirst('Exception: ', '')),
+          ),
+        );
+      }
+      return;
+    }
+    if (!mounted) return;
+    setState(() {
+      widget.card.comments.remove(comment.raw);
+      if (replyingToId == comment.id) {
+        replyingToId = null;
+        replyingToAuthor = null;
+      }
+    });
+    await widget.onChanged();
+    if (mounted) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Komentar dihapus.')));
+    }
+  }
+
   Future<void> edit() async {
     final title = TextEditingController(text: widget.card.title);
     final description = TextEditingController(text: widget.card.description);
@@ -507,23 +566,37 @@ class _TaskDetailPageState extends State<TaskDetailPage>
                     ),
                     const SizedBox(height: 3),
                     TaskLinkText(comment.body),
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: TextButton(
-                        onPressed: () {
-                          setState(() {
-                            replyingToId = comment.id;
-                            replyingToAuthor = comment.author;
-                          });
-                          inputFocus.requestFocus();
-                        },
-                        style: TextButton.styleFrom(
-                          foregroundColor: textDark,
-                          padding: EdgeInsets.zero,
-                          minimumSize: const Size(0, 28),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        if (_canDeleteComment(comment))
+                          TextButton(
+                            onPressed: () => _deleteComment(comment),
+                            style: TextButton.styleFrom(
+                              foregroundColor: Colors.red,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                              ),
+                              minimumSize: const Size(0, 28),
+                            ),
+                            child: const Text('Hapus'),
+                          ),
+                        TextButton(
+                          onPressed: () {
+                            setState(() {
+                              replyingToId = comment.id;
+                              replyingToAuthor = comment.author;
+                            });
+                            inputFocus.requestFocus();
+                          },
+                          style: TextButton.styleFrom(
+                            foregroundColor: textDark,
+                            padding: EdgeInsets.zero,
+                            minimumSize: const Size(0, 28),
+                          ),
+                          child: const Text('Balas'),
                         ),
-                        child: const Text('Balas'),
-                      ),
+                      ],
                     ),
                   ],
                 ),
@@ -556,22 +629,41 @@ class _CommentData {
   final String author;
   final String body;
 
+  /// ID pengguna penulis; kosong untuk komentar format lama.
+  final String authorId;
+
+  /// Teks asli komentar di daftar `CardItem.comments`.
+  final String raw;
+
   const _CommentData({
     required this.id,
     required this.parentId,
     required this.author,
     required this.body,
+    this.authorId = '',
+    this.raw = '',
   });
 
   factory _CommentData.parse(String raw, int index) {
     const separator = '\u001f';
     final parts = raw.split(separator);
+    if (parts.length >= 6 && parts.first == 'v3') {
+      return _CommentData(
+        id: parts[1],
+        parentId: parts[2].isEmpty ? null : parts[2],
+        authorId: parts[3],
+        author: parts[4].trim().isEmpty ? 'Pengguna' : parts[4],
+        body: parts.sublist(5).join(separator),
+        raw: raw,
+      );
+    }
     if (parts.length >= 5 && parts.first == 'v2') {
       return _CommentData(
         id: parts[1],
         parentId: parts[2].isEmpty ? null : parts[2],
         author: parts[3].trim().isEmpty ? 'Pengguna' : parts[3],
         body: parts.sublist(4).join(separator),
+        raw: raw,
       );
     }
     if (parts.length >= 2) {
@@ -580,6 +672,7 @@ class _CommentData {
         parentId: null,
         author: parts.first.trim().isEmpty ? 'Pengguna' : parts.first,
         body: parts.sublist(1).join(separator),
+        raw: raw,
       );
     }
     return _CommentData(
@@ -587,6 +680,7 @@ class _CommentData {
       parentId: null,
       author: 'Pengguna',
       body: raw,
+      raw: raw,
     );
   }
 }

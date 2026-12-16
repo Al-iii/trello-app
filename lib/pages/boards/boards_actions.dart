@@ -519,6 +519,8 @@ mixin _BoardsActions on _BoardsStateBase {
       });
       await localCache.saveBoardCache(boards);
       _message('Project "${name(board)}" dihapus.');
+      // Server memindahkan task project ini ke Task List; tampilkan segera.
+      requestSync();
     } catch (_) {
       _message('Project gagal dihapus.');
     }

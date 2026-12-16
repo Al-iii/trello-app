@@ -191,6 +191,11 @@ class ProjectApi {
     }
     final decoded = r.body.isEmpty ? <dynamic>[] : jsonDecode(r.body);
     dynamic list = decoded;
+    // Backend mengembalikan {owner: {...}, users: [...]}; pemilik ikut
+    // dimasukkan agar namanya tampil tanpa memanggil /users/{id}.
+    final owner = decoded is Map && decoded['owner'] is Map
+        ? {...Map<String, dynamic>.from(decoded['owner']), 'is_owner': true}
+        : null;
     if (decoded is Map) {
       list =
           decoded['data'] ??
@@ -206,10 +211,29 @@ class ProjectApi {
             <dynamic>[];
       }
     }
-    if (list is! List) return [];
-    return List<Map<String, dynamic>>.from(
-      list.whereType<Map>().map((item) => Map<String, dynamic>.from(item)),
+    if (list is! List) return [?owner];
+    final users = list
+        .whereType<Map>()
+        .map((item) => Map<String, dynamic>.from(item))
+        .where((user) => owner == null || '${user['id']}' != '${owner['id']}');
+    return [?owner, ...users];
+  }
+
+  /// Mengeluarkan kolaborator dari project (hanya pemilik project).
+  Future<void> removeCollaborator(String projectId, String userId) async {
+    final r = await apiClient.delete(
+      apiUri(
+        'project/${Uri.encodeComponent(projectId)}/remove/'
+        '${Uri.encodeComponent(userId)}',
+      ),
+      headers: await session.headers(),
     );
+    if (r.statusCode < 200 || r.statusCode >= 300) {
+      final json = _json(r);
+      throw Exception(
+        '${json['message'] ?? 'Kolaborator gagal dihapus'} (${r.statusCode})',
+      );
+    }
   }
 
   Future<Map<String, dynamic>> checkProjectEmail(

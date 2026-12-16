@@ -3,24 +3,30 @@ import 'package:procode_trello/main.dart';
 
 void main() {
   group('serverCommentEntry', () {
-    test('membaca id, isi, penulis dari objek user, dan parent', () {
+    test('membaca id, isi, penulis, id penulis, dan parent', () {
       final entry = serverCommentEntry({
-        'id': 9,
+        'idcomment': 9,
         'body': 'Sudah dikerjakan',
         'parent_id': 4,
-        'user': {'name': 'Budi'},
+        'user_id': 81,
+        'user': {'id': 81, 'name': 'Budi'},
       });
-      expect(entry, 'v2\u001fsrv_9\u001fsrv_4\u001fBudi\u001fSudah dikerjakan');
+      expect(
+        entry,
+        'v3\u001fsrv_9\u001fsrv_4\u001f81\u001fBudi\u001fSudah dikerjakan',
+      );
       expect(isServerComment(entry!), isTrue);
+      expect(serverCommentId(entry), '9');
     });
 
     test('memakai nilai cadangan bila server tidak mengirimnya', () {
       final entry = serverCommentEntry(
         {'id': 3},
         fallbackAuthor: 'Sari',
+        fallbackAuthorId: '7',
         fallbackBody: 'Halo',
       );
-      expect(entry, 'v2\u001fsrv_3\u001f\u001fSari\u001fHalo');
+      expect(entry, 'v3\u001fsrv_3\u001f\u001f7\u001fSari\u001fHalo');
     });
 
     test('parent_id null dianggap komentar utama', () {
@@ -30,7 +36,7 @@ void main() {
         'parent_id': null,
         'user_name': 'Ani',
       });
-      expect(entry, 'v2\u001fsrv_1\u001f\u001fAni\u001fA');
+      expect(entry, 'v3\u001fsrv_1\u001f\u001f\u001fAni\u001fA');
     });
 
     test('komentar tanpa ID diabaikan', () {
@@ -38,8 +44,15 @@ void main() {
     });
   });
 
-  test('komentar lokal bukan komentar server', () {
-    expect(isServerComment('v2\u001f123\u001f\u001fBudi\u001fHalo'), isFalse);
-    expect(isServerComment('Budi\u001fkomentar lama'), isFalse);
+  group('serverCommentId', () {
+    test('mengenali format server lama (v2)', () {
+      expect(serverCommentId('v2\u001fsrv_2\u001f\u001fAli\u001ftes'), '2');
+    });
+
+    test('komentar lokal tidak punya ID server', () {
+      expect(serverCommentId('v2\u001f123\u001f\u001fBudi\u001fHalo'), isNull);
+      expect(serverCommentId('Budi\u001fkomentar lama'), isNull);
+      expect(isServerComment('Budi\u001fkomentar lama'), isFalse);
+    });
   });
 }
