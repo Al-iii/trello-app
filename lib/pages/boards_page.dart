@@ -1072,6 +1072,8 @@ class _BoardsState extends State<BoardsPage> {
       title: Image.asset('assets/procode_logo.png', height: 29),
       actions: [
         PopupMenuButton<String>(
+          position: PopupMenuPosition.under,
+          offset: const Offset(0, 16),
           onSelected: (value) {
             if (value == 'profile')
               Navigator.push(
@@ -1314,6 +1316,7 @@ class _BoardsState extends State<BoardsPage> {
     ),
     child: ListTile(
       dense: true,
+      contentPadding: const EdgeInsets.only(left: 16, right: 10),
       leading: const Icon(Icons.assignment_outlined, color: blue),
       title: Text(task.title),
       subtitle: _taskSubtitle(task, includeDragHint: true),
@@ -1329,6 +1332,8 @@ class _BoardsState extends State<BoardsPage> {
     required VoidCallback onDelete,
   }) => PopupMenuButton<String>(
     tooltip: 'Aksi tugas',
+    position: PopupMenuPosition.under,
+    offset: const Offset(10, 19),
     onSelected: (value) {
       if (value == 'edit') onEdit();
       if (value == 'delete') onDelete();
@@ -1597,6 +1602,8 @@ class _BoardsState extends State<BoardsPage> {
                     ),
                   ),
                   PopupMenuButton<String>(
+                    position: PopupMenuPosition.under,
+                    offset: const Offset(10, 24),
                     onSelected: (value) {
                       if (value == 'edit') _editProject(board);
                       if (value == 'delete') _deleteProject(board);

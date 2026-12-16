@@ -955,6 +955,8 @@ class _ProjectBoardState extends State<BoardPage> {
       ),
       trailing: PopupMenuButton<String>(
         tooltip: 'Aksi tugas',
+        position: PopupMenuPosition.under,
+        offset: const Offset(10, 19),
         onSelected: (value) {
           if (value == 'edit') _edit(item);
           if (value == 'delete') _delete(item);
@@ -1000,6 +1002,7 @@ class _ProjectBoardState extends State<BoardPage> {
     ),
     child: ListTile(
       dense: true,
+      contentPadding: const EdgeInsets.only(left: 16, right: 10),
       onTap: onTap,
       title: Text(item.title),
       subtitle: _taskDetails(item),
