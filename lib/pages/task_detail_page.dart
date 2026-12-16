@@ -36,10 +36,16 @@ class _TaskDetailPageState extends State<TaskDetailPage>
   String? replyingToId;
   String? replyingToAuthor;
 
+  bool sending = false;
+
   @override
   void initState() {
     super.initState();
-    if (widget.fetchLatest != null) startAutoSync();
+    if (widget.fetchLatest != null) {
+      startAutoSync();
+      // Ambil komentar terbaru dari server segera setelah halaman tampil.
+      WidgetsBinding.instance.addPostFrameCallback((_) => requestSync());
+    }
   }
 
   /// Menerapkan perubahan task dari pengguna lain. Komentar lokal tetap.
@@ -48,6 +54,12 @@ class _TaskDetailPageState extends State<TaskDetailPage>
     final card = widget.card;
     if (card.id.startsWith('local_')) return;
     final latest = await widget.fetchLatest!();
+    List<String>? serverComments;
+    try {
+      serverComments = await taskApi.comments(card.id);
+    } catch (_) {
+      // Komentar yang sudah tampil tetap dipakai bila server gagal.
+    }
     if (!mounted || isStale()) return;
     if (latest == null) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -60,18 +72,28 @@ class _TaskDetailPageState extends State<TaskDetailPage>
       Navigator.pop(context);
       return;
     }
+    // Komentar server menggantikan salinan lamanya; komentar lama yang hanya
+    // ada di perangkat ini tetap ditampilkan.
+    final mergedComments = serverComments == null
+        ? card.comments
+        : [
+            ...serverComments,
+            ...card.comments.where((entry) => !isServerComment(entry)),
+          ];
     final changed =
         latest.title != card.title ||
         latest.description != card.description ||
         latest.status != card.status ||
-        latest.dueDate != card.dueDate;
+        latest.dueDate != card.dueDate ||
+        mergedComments.join('\n') != card.comments.join('\n');
     if (!changed) return;
     setState(() {
       card
         ..title = latest.title
         ..description = latest.description
         ..status = latest.status
-        ..dueDate = latest.dueDate;
+        ..dueDate = latest.dueDate
+        ..comments = mergedComments;
     });
     await widget.onChanged();
   }
@@ -85,19 +107,52 @@ class _TaskDetailPageState extends State<TaskDetailPage>
 
   Future<void> send() async {
     final text = input.text.trim();
-    if (text.isEmpty) return;
+    if (text.isEmpty || sending) return;
     final author = displayNameFor(currentUser.value);
-    final id = '${DateTime.now().microsecondsSinceEpoch}';
     final parentId = replyingToId ?? '';
+    final card = widget.card;
+
+    String? entry;
+    if (card.id.startsWith('local_')) {
+      // Task belum ada di server: komentar disimpan di perangkat saja.
+      final id = '${DateTime.now().microsecondsSinceEpoch}';
+      entry = 'v2\u001f$id\u001f$parentId\u001f$author\u001f$text';
+    } else {
+      setState(() => sending = true);
+      try {
+        entry = await taskApi.addComment(
+          card.id,
+          text,
+          parentId: parentId.startsWith(serverCommentPrefix)
+              ? parentId.substring(serverCommentPrefix.length)
+              : null,
+        );
+      } catch (error) {
+        if (mounted) {
+          setState(() => sending = false);
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                'Komentar gagal dikirim. '
+                '${error.toString().replaceFirst('Exception: ', '')}',
+              ),
+            ),
+          );
+        }
+        return;
+      }
+    }
+    if (!mounted) return;
     setState(() {
-      widget.card.comments.add(
-        'v2\u001f$id\u001f$parentId\u001f$author\u001f$text',
-      );
+      sending = false;
+      if (entry != null) card.comments.add(entry);
       replyingToId = null;
       replyingToAuthor = null;
     });
     input.clear();
     await widget.onChanged();
+    // Tersimpan tanpa data balik: ambil ulang daftar komentar dari server.
+    if (entry == null) await requestSync();
   }
 
   Future<void> edit() async {
@@ -360,7 +415,7 @@ class _TaskDetailPageState extends State<TaskDetailPage>
                       borderRadius: BorderRadius.circular(14),
                     ),
                     suffixIcon: IconButton(
-                      onPressed: send,
+                      onPressed: sending ? null : send,
                       icon: const Icon(Icons.send_outlined),
                     ),
                   ),
