@@ -43,6 +43,7 @@ mixin _BoardsSections on _BoardsStateBase, _BoardsActions {
               if (mounted) setState(() {});
             },
             onDelete: () => _deleteTask(null, task, askConfirmation: false),
+            fetchLatest: () => taskApi.fetchTask(task.id, null),
           ),
         ),
       ),
@@ -440,6 +441,7 @@ mixin _BoardsSections on _BoardsStateBase, _BoardsActions {
                   },
                   onDelete: () =>
                       _deleteTask(projectId, task, askConfirmation: false),
+                  fetchLatest: () => taskApi.fetchTask(task.id, projectId),
                 ),
               ),
             ),

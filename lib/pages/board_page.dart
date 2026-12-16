@@ -1018,6 +1018,7 @@ class _ProjectBoardState extends State<BoardPage> with _AutoSync<BoardPage> {
               if (mounted) setState(() {});
             },
             onDelete: () => _delete(item, askConfirmation: false),
+            fetchLatest: () => taskApi.fetchTask(item.id, projectId),
           ),
         ),
       ),

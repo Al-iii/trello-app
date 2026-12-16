@@ -12,22 +12,69 @@ class TaskDetailPage extends StatefulWidget {
 
   /// Menghapus task. Mengembalikan `true` bila berhasil dihapus.
   final Future<bool> Function()? onDelete;
+
+  /// Mengambil versi terbaru task dari server untuk sinkronisasi otomatis.
+  /// Mengembalikan `null` bila task sudah dihapus/dipindah pengguna lain.
+  /// Kosongkan untuk task lokal yang belum ada di server.
+  final Future<CardItem?> Function()? fetchLatest;
   const TaskDetailPage({
     super.key,
     required this.card,
     required this.onChanged,
     required this.onEdited,
     this.onDelete,
+    this.fetchLatest,
   });
   @override
   State<TaskDetailPage> createState() => _TaskDetailPageState();
 }
 
-class _TaskDetailPageState extends State<TaskDetailPage> {
+class _TaskDetailPageState extends State<TaskDetailPage>
+    with _AutoSync<TaskDetailPage> {
   final input = TextEditingController();
   final inputFocus = FocusNode();
   String? replyingToId;
   String? replyingToAuthor;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.fetchLatest != null) startAutoSync();
+  }
+
+  /// Menerapkan perubahan task dari pengguna lain. Komentar lokal tetap.
+  @override
+  Future<void> syncFromServer(bool Function() isStale) async {
+    final card = widget.card;
+    if (card.id.startsWith('local_')) return;
+    final latest = await widget.fetchLatest!();
+    if (!mounted || isStale()) return;
+    if (latest == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Tugas ini sudah dihapus atau dipindahkan oleh pengguna lain.',
+          ),
+        ),
+      );
+      Navigator.pop(context);
+      return;
+    }
+    final changed =
+        latest.title != card.title ||
+        latest.description != card.description ||
+        latest.status != card.status ||
+        latest.dueDate != card.dueDate;
+    if (!changed) return;
+    setState(() {
+      card
+        ..title = latest.title
+        ..description = latest.description
+        ..status = latest.status
+        ..dueDate = latest.dueDate;
+    });
+    await widget.onChanged();
+  }
 
   @override
   void dispose() {

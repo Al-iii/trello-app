@@ -79,6 +79,21 @@ class TaskApi {
     return synced;
   }
 
+  /// Versi terbaru satu task dari server. [projectId] `null` berarti task
+  /// di inbox. Mengembalikan `null` bila task sudah tidak ada di tempat itu
+  /// (dihapus atau dipindah oleh pengguna lain).
+  Future<CardItem?> fetchTask(String taskId, String? projectId) async {
+    final rows = projectId == null
+        ? await unassignedTasks()
+        : await tasks(projectId);
+    for (final row in rows) {
+      if ('${row['idtask'] ?? row['id'] ?? ''}'.trim() == taskId) {
+        return CardItem.fromApi(row);
+      }
+    }
+    return null;
+  }
+
   /// Inbox dari server digabung dengan cache lokal: komentar lokal tetap
   /// dipertahankan dan task lokal yang belum tersinkron tidak hilang.
   Future<List<CardItem>> syncedInbox() async {

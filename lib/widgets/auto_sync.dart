@@ -7,7 +7,7 @@ part of '../procode_app.dart';
 /// pengguna sedang menyeret kartu. Hasil sinkronisasi dibuang bila tampilan
 /// berubah selama data diambil, agar perubahan lokal tidak tertimpa data lama.
 mixin _AutoSync<T extends StatefulWidget> on State<T> {
-  static const syncInterval = Duration(seconds: 20);
+  static const syncInterval = Duration(seconds: 10);
 
   Timer? _syncTimer;
   AppLifecycleListener? _lifecycle;
