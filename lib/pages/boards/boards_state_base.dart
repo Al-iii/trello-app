@@ -53,17 +53,7 @@ abstract class _BoardsStateBase extends State<BoardsPage> {
     try {
       final remoteInbox = await taskApi.unassignedTasks();
       if (remoteInbox.isNotEmpty) {
-        inboxTasks = remoteInbox
-            .map(
-              (row) => CardItem(
-                id: '${row['idtask'] ?? row['id']}',
-                title: '${row['nama_task'] ?? row['title'] ?? 'Task'}',
-                description: '${row['deskripsi'] ?? row['description'] ?? ''}',
-                status: '${row['status'] ?? '1'}',
-                dueDate: '${row['due_date'] ?? row['dueDate'] ?? ''}',
-              ),
-            )
-            .toList();
+        inboxTasks = remoteInbox.map(CardItem.fromApi).toList();
         await localCache.saveInbox(inboxTasks);
       }
     } catch (_) {}

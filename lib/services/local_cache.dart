@@ -44,22 +44,7 @@ class LocalCache {
     final p = await SharedPreferences.getInstance();
     await p.setString(
       'cards_${await _cacheScope()}_$boardId',
-      jsonEncode(
-        cards
-            .map(
-              (c) => {
-                'id': c.id,
-                'title': c.title,
-                'description': c.description,
-                'status': c.status,
-                'dueDate': c.dueDate,
-                'labels': c.labels,
-                'members': c.members,
-                'comments': c.comments,
-              },
-            )
-            .toList(),
-      ),
+      jsonEncode(cards.map((c) => c.toCacheJson()).toList()),
     );
   }
 
@@ -68,18 +53,7 @@ class LocalCache {
     final raw = p.getString('cards_${await _cacheScope()}_$boardId');
     if (raw == null) return [];
     return (jsonDecode(raw) as List)
-        .map(
-          (e) => CardItem(
-            id: '${e['id']}',
-            title: '${e['title']}',
-            description: '${e['description'] ?? ''}',
-            status: '${e['status'] ?? '1'}',
-            dueDate: '${e['dueDate'] ?? ''}',
-            labels: List<String>.from(e['labels'] ?? []),
-            members: List<String>.from(e['members'] ?? []),
-            comments: List<String>.from(e['comments'] ?? []),
-          ),
-        )
+        .map((e) => CardItem.fromCacheJson(Map<String, dynamic>.from(e)))
         .toList();
   }
 
@@ -89,20 +63,7 @@ class LocalCache {
     final p = await SharedPreferences.getInstance();
     await p.setString(
       'inbox_tasks_${await _cacheScope()}',
-      jsonEncode(
-        cards
-            .map(
-              (c) => {
-                'id': c.id,
-                'title': c.title,
-                'description': c.description,
-                'status': c.status,
-                'dueDate': c.dueDate,
-                'comments': c.comments,
-              },
-            )
-            .toList(),
-      ),
+      jsonEncode(cards.map((c) => c.toCacheJson()).toList()),
     );
   }
 
@@ -111,16 +72,7 @@ class LocalCache {
     final raw = p.getString('inbox_tasks_${await _cacheScope()}');
     if (raw == null) return [];
     return (jsonDecode(raw) as List)
-        .map(
-          (e) => CardItem(
-            id: '${e['id']}',
-            title: '${e['title']}',
-            description: '${e['description'] ?? ''}',
-            status: '${e['status'] ?? '1'}',
-            dueDate: '${e['dueDate'] ?? ''}',
-            comments: List<String>.from(e['comments'] ?? []),
-          ),
-        )
+        .map((e) => CardItem.fromCacheJson(Map<String, dynamic>.from(e)))
         .toList();
   }
 }
