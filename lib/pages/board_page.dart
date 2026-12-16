@@ -49,13 +49,20 @@ class _ProjectBoardState extends State<BoardPage> with _AutoSync<BoardPage> {
   /// Sinkronisasi ringan berkala: card dan anggota project terbaru.
   @override
   Future<void> syncFromServer(bool Function() isStale) async {
-    final freshCards = await taskApi.syncedProjectCards(projectId);
     List<Map<String, dynamic>> freshUsers = [];
     try {
       freshUsers = await projectApi.projectUsers(projectId);
+    } on ProjectAccessLost catch (error) {
+      if (!isStale()) _leaveProject(error.toString());
+      return;
     } catch (_) {
       // Anggota tetap memakai data terakhir bila endpoint tidak tersedia.
     }
+    if (_removedFrom(freshUsers)) {
+      if (!isStale()) _leaveProject(const ProjectAccessLost().toString());
+      return;
+    }
+    final freshCards = await taskApi.syncedProjectCards(projectId);
     if (isStale()) return;
     setState(() {
       cards = freshCards;
@@ -65,6 +72,26 @@ class _ProjectBoardState extends State<BoardPage> with _AutoSync<BoardPage> {
       await projectApi.rememberUsers(freshUsers);
       await _cacheMemberLabels();
     }
+  }
+
+  bool _leaving = false;
+
+  /// `true` bila daftar anggota dari server tidak lagi memuat pengguna ini,
+  /// artinya pengguna sudah dikeluarkan oleh pemilik project.
+  bool _removedFrom(List<Map<String, dynamic>> users) {
+    final me = currentUser.value;
+    if (users.isEmpty || me == null || me.id.isEmpty) return false;
+    if (_currentUserOwnsProject()) return false;
+    return !users.any((user) => '${user['id'] ?? user['user_id']}' == me.id);
+  }
+
+  /// Menutup halaman project yang sudah tidak bisa diakses pengguna ini.
+  void _leaveProject(String message) {
+    if (_leaving || !mounted) return;
+    _leaving = true;
+    final messenger = ScaffoldMessenger.of(context);
+    Navigator.pop(context);
+    messenger.showSnackBar(SnackBar(content: Text(message)));
   }
 
   void _showMessage(String message) {

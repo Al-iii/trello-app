@@ -1,6 +1,15 @@
 part of '../procode_app.dart';
 
 /// Request API untuk project, anggota project, dan profil pengguna.
+/// Pengguna tidak lagi punya akses ke project: dikeluarkan oleh pemilik
+/// atau project sudah dihapus.
+class ProjectAccessLost implements Exception {
+  const ProjectAccessLost();
+
+  @override
+  String toString() => 'Anda sudah tidak menjadi anggota project ini.';
+}
+
 class ProjectApi {
   Future<List<Map<String, dynamic>>> projects() async {
     late final http.Response r;
@@ -182,6 +191,9 @@ class ProjectApi {
       apiUri('project/${Uri.encodeComponent(projectId)}/users'),
       headers: await session.headers(),
     );
+    if (r.statusCode == 403 || r.statusCode == 404) {
+      throw const ProjectAccessLost();
+    }
     if (r.statusCode < 200 || r.statusCode >= 300) {
       throw Exception('Anggota project gagal dimuat (${r.statusCode})');
     }
