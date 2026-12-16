@@ -79,6 +79,98 @@ class TaskApi {
     return synced;
   }
 
+  /// Versi terbaru satu task dari server. [projectId] `null` berarti task
+  /// di inbox. Mengembalikan `null` bila task sudah tidak ada di tempat itu
+  /// (dihapus atau dipindah oleh pengguna lain).
+  Future<CardItem?> fetchTask(String taskId, String? projectId) async {
+    final rows = projectId == null
+        ? await unassignedTasks()
+        : await tasks(projectId);
+    for (final row in rows) {
+      if ('${row['idtask'] ?? row['id'] ?? ''}'.trim() == taskId) {
+        return CardItem.fromApi(row);
+      }
+    }
+    return null;
+  }
+
+  /// Komentar task dari server, sudah diubah ke format simpan lokal
+  /// (lihat [serverCommentEntry]).
+  Future<List<String>> comments(String taskId) async {
+    final r = await apiClient.get(
+      apiUri('tasks/${Uri.encodeComponent(taskId)}/comments'),
+      headers: await session.headers(),
+    );
+    if (r.statusCode < 200 || r.statusCode >= 300) {
+      throw Exception('Komentar gagal dimuat (${r.statusCode})');
+    }
+    final decoded = r.body.isEmpty ? <dynamic>[] : jsonDecode(r.body);
+    final raw = decoded is List
+        ? decoded
+        : decoded is Map
+        ? (decoded['data'] ?? decoded['comments'] ?? <dynamic>[])
+        : <dynamic>[];
+    if (raw is! List) return [];
+    return raw
+        .whereType<Map>()
+        .map((item) => serverCommentEntry(Map<String, dynamic>.from(item)))
+        .whereType<String>()
+        .toList();
+  }
+
+  /// Mengirim komentar ke server (field `body`). [parentId] adalah ID
+  /// komentar server yang dibalas. Mengembalikan komentar dalam format lokal,
+  /// atau `null` bila tersimpan tetapi server tidak mengirim balik datanya.
+  Future<String?> addComment(
+    String taskId,
+    String body, {
+    String? parentId,
+  }) async {
+    final r = await apiClient.post(
+      apiUri('tasks/${Uri.encodeComponent(taskId)}/comments'),
+      headers: await session.headers(),
+      body: jsonEncode({'body': body, 'parent_id': ?parentId}),
+    );
+    final j = _json(r);
+    if (r.statusCode < 200 || r.statusCode >= 300) {
+      throw Exception(
+        '${j['message'] ?? 'Komentar gagal dikirim'} (${r.statusCode})',
+      );
+    }
+    final raw = j['comment'] ?? j['data'] ?? j;
+    return raw is Map
+        ? serverCommentEntry(
+            Map<String, dynamic>.from(raw),
+            fallbackAuthor: displayNameFor(currentUser.value),
+            fallbackBody: body,
+            fallbackParentId: parentId,
+          )
+        : null;
+  }
+
+  /// Inbox dari server digabung dengan cache lokal: komentar lokal tetap
+  /// dipertahankan dan task lokal yang belum tersinkron tidak hilang.
+  Future<List<CardItem>> syncedInbox() async {
+    final cached = await localCache.inbox();
+    final cachedById = {for (final card in cached) card.id: card};
+    final synced = <CardItem>[];
+    for (final row in await unassignedTasks()) {
+      final card = CardItem.fromApi(row);
+      if (card.id.isEmpty || card.id == 'null') continue;
+      final local = cachedById[card.id];
+      if (local != null) {
+        card
+          ..labels = local.labels
+          ..members = local.members
+          ..comments = local.comments;
+      }
+      synced.add(card);
+    }
+    synced.addAll(cached.where((card) => card.id.startsWith('local_')));
+    await localCache.saveInbox(synced);
+    return synced;
+  }
+
   Future<List<Map<String, dynamic>>> unassignedTasks() async {
     // Endpoint ini memang dipakai oleh web untuk memuat Task List/inbox.
     final r = await apiClient.get(
@@ -141,7 +233,9 @@ class TaskApi {
     return id;
   }
 
-  Future<void> updateTask(CardItem c, String projectId) async {
+  /// Menyimpan perubahan task ke server. [projectId] `null` berarti task
+  /// tidak punya project (masuk Task List/inbox).
+  Future<void> updateTask(CardItem c, String? projectId) async {
     final uri = apiUri('tasks/${Uri.encodeComponent(c.id)}');
     final body = jsonEncode({
       'nama_task': c.title,
@@ -175,3 +269,44 @@ class TaskApi {
 }
 
 final taskApi = TaskApi();
+
+/// Awalan ID komentar yang berasal dari server.
+const serverCommentPrefix = 'srv_';
+
+/// Mengubah komentar dari server menjadi format simpan lokal
+/// `v2␟srv_<id>␟<parent>␟<penulis>␟<isi>`. Mengembalikan `null` bila
+/// komentar tidak punya ID.
+String? serverCommentEntry(
+  Map<String, dynamic> comment, {
+  String? fallbackAuthor,
+  String? fallbackBody,
+  String? fallbackParentId,
+}) {
+  String text(Object? value) =>
+      value == null || '$value' == 'null' ? '' : '$value'.trim();
+  final id = text(
+    comment['id'] ?? comment['idcomment'] ?? comment['id_comment'],
+  );
+  if (id.isEmpty) return null;
+  final parent = text(
+    comment['parent_id'] ?? comment['parent'] ?? fallbackParentId,
+  );
+  final user = comment['user'];
+  var author = user is Map
+      ? text(user['name'] ?? user['nama'] ?? user['email'])
+      : text(comment['user_name'] ?? comment['name'] ?? comment['author']);
+  if (author.isEmpty) author = fallbackAuthor ?? 'Pengguna';
+  final body = text(comment['body'] ?? comment['isi'] ?? fallbackBody);
+  const separator = '\u001f';
+  return [
+    'v2',
+    '$serverCommentPrefix$id',
+    parent.isEmpty ? '' : '$serverCommentPrefix$parent',
+    author,
+    body,
+  ].join(separator);
+}
+
+/// `true` bila [entry] adalah komentar yang tersimpan di server.
+bool isServerComment(String entry) =>
+    entry.startsWith('v2\u001f$serverCommentPrefix');

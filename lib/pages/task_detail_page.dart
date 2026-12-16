@@ -2,23 +2,101 @@ part of '../procode_app.dart';
 
 class TaskDetailPage extends StatefulWidget {
   final CardItem card;
+
+  /// Dipanggil setelah komentar berubah (disimpan lokal).
   final Future<void> Function() onChanged;
-  final Future<void> Function()? onDelete;
+
+  /// Dipanggil setelah judul/deskripsi/tenggat diedit. Harus menyimpan ke
+  /// server dan melempar exception bila gagal, agar perubahan dikembalikan.
+  final Future<void> Function() onEdited;
+
+  /// Menghapus task. Mengembalikan `true` bila berhasil dihapus.
+  final Future<bool> Function()? onDelete;
+
+  /// Mengambil versi terbaru task dari server untuk sinkronisasi otomatis.
+  /// Mengembalikan `null` bila task sudah dihapus/dipindah pengguna lain.
+  /// Kosongkan untuk task lokal yang belum ada di server.
+  final Future<CardItem?> Function()? fetchLatest;
   const TaskDetailPage({
     super.key,
     required this.card,
     required this.onChanged,
+    required this.onEdited,
     this.onDelete,
+    this.fetchLatest,
   });
   @override
   State<TaskDetailPage> createState() => _TaskDetailPageState();
 }
 
-class _TaskDetailPageState extends State<TaskDetailPage> {
+class _TaskDetailPageState extends State<TaskDetailPage>
+    with _AutoSync<TaskDetailPage> {
   final input = TextEditingController();
   final inputFocus = FocusNode();
   String? replyingToId;
   String? replyingToAuthor;
+
+  bool sending = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.fetchLatest != null) {
+      startAutoSync();
+      // Ambil komentar terbaru dari server segera setelah halaman tampil.
+      WidgetsBinding.instance.addPostFrameCallback((_) => requestSync());
+    }
+  }
+
+  /// Menerapkan perubahan task dari pengguna lain. Komentar lokal tetap.
+  @override
+  Future<void> syncFromServer(bool Function() isStale) async {
+    final card = widget.card;
+    if (card.id.startsWith('local_')) return;
+    final latest = await widget.fetchLatest!();
+    List<String>? serverComments;
+    try {
+      serverComments = await taskApi.comments(card.id);
+    } catch (_) {
+      // Komentar yang sudah tampil tetap dipakai bila server gagal.
+    }
+    if (!mounted || isStale()) return;
+    if (latest == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Tugas ini sudah dihapus atau dipindahkan oleh pengguna lain.',
+          ),
+        ),
+      );
+      Navigator.pop(context);
+      return;
+    }
+    // Komentar server menggantikan salinan lamanya; komentar lama yang hanya
+    // ada di perangkat ini tetap ditampilkan.
+    final mergedComments = serverComments == null
+        ? card.comments
+        : [
+            ...serverComments,
+            ...card.comments.where((entry) => !isServerComment(entry)),
+          ];
+    final changed =
+        latest.title != card.title ||
+        latest.description != card.description ||
+        latest.status != card.status ||
+        latest.dueDate != card.dueDate ||
+        mergedComments.join('\n') != card.comments.join('\n');
+    if (!changed) return;
+    setState(() {
+      card
+        ..title = latest.title
+        ..description = latest.description
+        ..status = latest.status
+        ..dueDate = latest.dueDate
+        ..comments = mergedComments;
+    });
+    await widget.onChanged();
+  }
 
   @override
   void dispose() {
@@ -29,19 +107,52 @@ class _TaskDetailPageState extends State<TaskDetailPage> {
 
   Future<void> send() async {
     final text = input.text.trim();
-    if (text.isEmpty) return;
+    if (text.isEmpty || sending) return;
     final author = displayNameFor(currentUser.value);
-    final id = '${DateTime.now().microsecondsSinceEpoch}';
     final parentId = replyingToId ?? '';
+    final card = widget.card;
+
+    String? entry;
+    if (card.id.startsWith('local_')) {
+      // Task belum ada di server: komentar disimpan di perangkat saja.
+      final id = '${DateTime.now().microsecondsSinceEpoch}';
+      entry = 'v2\u001f$id\u001f$parentId\u001f$author\u001f$text';
+    } else {
+      setState(() => sending = true);
+      try {
+        entry = await taskApi.addComment(
+          card.id,
+          text,
+          parentId: parentId.startsWith(serverCommentPrefix)
+              ? parentId.substring(serverCommentPrefix.length)
+              : null,
+        );
+      } catch (error) {
+        if (mounted) {
+          setState(() => sending = false);
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                'Komentar gagal dikirim. '
+                '${error.toString().replaceFirst('Exception: ', '')}',
+              ),
+            ),
+          );
+        }
+        return;
+      }
+    }
+    if (!mounted) return;
     setState(() {
-      widget.card.comments.add(
-        'v2\u001f$id\u001f$parentId\u001f$author\u001f$text',
-      );
+      sending = false;
+      if (entry != null) card.comments.add(entry);
       replyingToId = null;
       replyingToAuthor = null;
     });
     input.clear();
     await widget.onChanged();
+    // Tersimpan tanpa data balik: ambil ulang daftar komentar dari server.
+    if (entry == null) await requestSync();
   }
 
   Future<void> edit() async {
@@ -114,16 +225,32 @@ class _TaskDetailPageState extends State<TaskDetailPage> {
       ),
     );
     if (ok == true) {
+      final card = widget.card;
+      final previous = (card.title, card.description, card.dueDate);
       setState(() {
-        widget.card.title = title.text.trim();
-        widget.card.description = description.text.trim();
-        widget.card.dueDate = deadline?.toIso8601String() ?? '';
+        card.title = title.text.trim();
+        card.description = description.text.trim();
+        card.dueDate = deadline?.toIso8601String() ?? '';
       });
-      await widget.onChanged();
+      var message = 'Tugas berhasil diperbarui.';
+      try {
+        await widget.onEdited();
+      } catch (error) {
+        if (mounted) {
+          setState(() {
+            card.title = previous.$1;
+            card.description = previous.$2;
+            card.dueDate = previous.$3;
+          });
+        }
+        message =
+            'Tugas gagal diperbarui. Perubahan dikembalikan. '
+            '${error.toString().replaceFirst('Exception: ', '')}';
+      }
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Tugas berhasil diperbarui.')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(message)));
       }
     }
   }
@@ -162,8 +289,8 @@ class _TaskDetailPageState extends State<TaskDetailPage> {
               ),
             );
             if (confirmed != true) return;
-            if (widget.onDelete != null) await widget.onDelete!();
-            if (context.mounted) Navigator.pop(context);
+            final deleted = widget.onDelete == null || await widget.onDelete!();
+            if (deleted && context.mounted) Navigator.pop(context);
           },
           icon: const Icon(Icons.delete_outline, color: Colors.red),
         ),
@@ -288,7 +415,7 @@ class _TaskDetailPageState extends State<TaskDetailPage> {
                       borderRadius: BorderRadius.circular(14),
                     ),
                     suffixIcon: IconButton(
-                      onPressed: send,
+                      onPressed: sending ? null : send,
                       icon: const Icon(Icons.send_outlined),
                     ),
                   ),
