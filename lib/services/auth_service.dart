@@ -6,23 +6,23 @@ class AuthService {
   static const storage = FlutterSecureStorage();
   Future<String?> token() async {
     final p = await SharedPreferences.getInstance();
-    // Flutter Web memakai SharedPreferences sebagai localStorage. Prioritaskan
-    // token ini karena selalu ditulis ulang saat login terbaru.
-    final webToken = p.getString('access_token');
-    if (webToken != null && webToken.isNotEmpty) {
-      final secureToken = await storage.read(key: 'access_token');
-      if (secureToken != webToken) {
-        await storage.write(key: 'access_token', value: webToken);
-      }
-      return webToken;
+    if (kIsWeb) {
+      // Flutter Web memakai SharedPreferences (localStorage) karena secure
+      // storage di browser tidak selalu persisten.
+      final webToken = p.getString('access_token');
+      if (webToken != null && webToken.isNotEmpty) return webToken;
+      return storage.read(key: 'access_token');
     }
 
-    // Fallback untuk Android/iOS ketika SharedPreferences belum memiliki token.
-    final secureToken = await storage.read(key: 'access_token');
-    if (secureToken != null && secureToken.isNotEmpty) {
-      await p.setString('access_token', secureToken);
+    // Android/iOS: token hanya disimpan di secure storage. Token lama yang
+    // masih tersimpan di SharedPreferences dipindahkan lalu dihapus.
+    final legacyToken = p.getString('access_token');
+    if (legacyToken != null && legacyToken.isNotEmpty) {
+      await storage.write(key: 'access_token', value: legacyToken);
+      await p.remove('access_token');
+      return legacyToken;
     }
-    return secureToken;
+    return storage.read(key: 'access_token');
   }
 
   Future<Map<String, String>> headers() async {
@@ -83,10 +83,12 @@ class AuthService {
     final t = '${j['access_token'] ?? ''}';
     if (t.isEmpty) throw Exception('Token login tidak ditemukan');
     await storage.write(key: 'access_token', value: t);
-    final sessionPrefs = await SharedPreferences.getInstance();
-    // Browser builds may not persist secure storage consistently. Keep the
-    // same token in the existing per-device preferences fallback as well.
-    await sessionPrefs.setString('access_token', t);
+    if (kIsWeb) {
+      // Secure storage di browser tidak selalu persisten, jadi build web
+      // juga menyimpan token di SharedPreferences (localStorage).
+      final sessionPrefs = await SharedPreferences.getInstance();
+      await sessionPrefs.setString('access_token', t);
+    }
     var u = UserProfile.fromJson(
       j['user'] is Map ? Map<String, dynamic>.from(j['user']) : j,
     );
@@ -129,7 +131,7 @@ class AuthService {
         // Profile lookup is supplementary; token login remains valid.
       }
     }
-    final p = sessionPrefs;
+    final p = await SharedPreferences.getInstance();
     await p.setString(
       'profile_name',
       u.name.isEmpty ? email.split('@').first : u.name,
@@ -731,8 +733,23 @@ class AuthService {
     await p.remove('access_token');
   }
 
-  Map<String, dynamic> _json(http.Response r) =>
-      r.body.isEmpty ? {} : Map<String, dynamic>.from(jsonDecode(r.body));
+  /// Mengurai body respons sebagai objek JSON. Respons kosong, list, atau
+  /// non-JSON (mis. halaman error HTML) tidak membuat aplikasi crash.
+  Map<String, dynamic> _json(http.Response r) => parseJsonObject(r.body);
+}
+
+/// Mengurai [body] menjadi objek JSON. List dibungkus sebagai `data`,
+/// sedangkan teks non-JSON dikembalikan sebagai `message`.
+Map<String, dynamic> parseJsonObject(String body) {
+  if (body.trim().isEmpty) return {};
+  try {
+    final decoded = jsonDecode(body);
+    if (decoded is Map) return Map<String, dynamic>.from(decoded);
+    return {'data': decoded};
+  } on FormatException {
+    final text = body.trim();
+    return {'message': text.length > 200 ? '${text.substring(0, 200)}…' : text};
+  }
 }
 
 final auth = AuthService();
